@@ -1,0 +1,264 @@
+'use strict';
+
+// 核对打包产物里确实是新代码（asar 内部路径用反斜杠）。
+const asar = require('@electron/asar');
+const root = process.argv[2] || 'dist/win-unpacked/resources/app.asar';
+const read = (p) => asar.extractFile(root, p.split('/').join('\\')).toString();
+
+const adapter = read('src/adapters/4d4y.js');
+const v2ex = read('src/adapters/v2ex.js');
+const css = read('renderer/style.css');
+const parser = read('src/services/parser.js');
+const app = read('renderer/app.js');
+const urlKeys = read('renderer/url-keys.js');
+const main = read('src/main.js');
+
+const checks = {
+  '适配器 divider 规则': /divider: \{ selector: '#threadlist tbody'/.test(adapter),
+  '解析器 collectRows': /function collectRows/.test(parser),
+  '4D4Y 图标铺满底框': /\.card-logo img\[src\*='4d4y'\] \{[\s\S]{0,140}max-width: 114px/.test(css),
+  '4D4Y 容器去底色': /\.card-logo:has\(> img\[src\*='4d4y'\]\),?[\s\S]{0,140}background: transparent/.test(css),
+  '4D4Y 图标已重绘': (() => {
+    try {
+      const png = asar.extractFile(root, 'renderer\\logos\\4d4y.png');
+      return png.readUInt32BE(16) === 448 && png.readUInt32BE(20) === 141;
+    } catch (_) {
+      return false;
+    }
+  })(),
+  '底板 36px': /height: 36px/.test(css),
+  '启动进大厅': /openHall\(\);\s*\}\s*$|lastForumId = localStorage[\s\S]{0,120}openHall\(\);/.test(app),
+  '不再自动进上次论坛': !/const first = adapters\.find\(\(item\) => item\.id === saved\)/.test(app),
+  '大厅预选最近卡片': /if \(recent >= 0\) focusHallCard\(recent\)/.test(app),
+  '回车兜底': /const target = card \? card\.dataset\.forumId : lastForumId;/.test(app),
+  '大厅收起死按钮': /#chrome\.is-hall #back,[\s\S]{0,120}#chrome\.is-hall #external/.test(css),
+  'DoH 并发解析': /const rules = \(await Promise\.all\(tasks\)\)\.filter\(Boolean\)/.test(main),
+  // 本轮：大图浮层 / 标题过滤 / 卡片登录 / 顶栏层级
+  '大图浮层函数': /function openLightbox/.test(app) && /class="viewer hidden"/.test(read('renderer/index.html')),
+  '图片优先于链接': /图片优先于链接/.test(app),
+  '模糊匹配': /function fuzzyHit/.test(app),
+  '过滤入口与计数': /id="searchInput"/.test(read('renderer/index.html')) && /searchCount/.test(app),
+  '卡片登录按钮': /class="card-login"/.test(app) && /\.card-login \{/.test(css),
+  '卡片改为 div': /class="forum-card" role="button"/.test(app),
+  '顶栏层级-胶囊底色': /color-mix\(in srgb, var\(--forum\) 8%, var\(--surface\)\)/.test(css),
+  '标签栏发丝线': /padding-top: 10px;\s*border-top: 1px solid var\(--line-soft\)/.test(css),
+  // 本轮：顶栏字号对齐 / 置顶胶囊 / 楼主标记 / 下一页实线
+  // 大厅按钮已从左上角挪到右上角工具组（见 v1.1.4）
+  '大厅按钮在右侧': /<span class="divider hall-sep"><\/span>\s*<button id="hallBtn"/.test(read('renderer/index.html')),
+  '大厅按钮 32px': /\.hall-btn \{[\s\S]{0,320}height: 32px/.test(css),
+  '大厅按钮窄窗收字': /@media \(max-width: 1024px\)[\s\S]{0,200}\.hall-btn span/.test(css),
+  '浏览器图标是小写 e': /class="ext-icon"><path d="M14\.7 19\.5A8 8/.test(read('renderer/index.html')),
+  // 列表行不再挂 title：鼠标停上去不该弹出原生 tooltip 盖住列表（v1.1.5）
+  '列表行无 title': !/<button class="row[\s\S]{0,200}?title="\$\{escapeHtml\(item\.title\)\}"/.test(app),
+  // V2EX 翻页要跟着当前板块走（?tab=xxx / /go/节点 / /recent），不能固定成 /recent
+  'v2ex 翻页按 p 参数': /pageParam: 'p'/.test(v2ex) && !/template: '\/recent\?p=\{page\}'/.test(v2ex),
+  '解析器支持 pageParam': /rule\.pageParam/.test(parser),
+  '置顶行胶囊可见': /\.row\.is-pinned \.replies/.test(css),
+  '回复数等宽': /min-width: 46px/.test(css),
+  '楼主徽标': /reply-op/.test(app) && /\.reply-op \{/.test(css),
+  '下一页实线': /\.more \{[\s\S]{0,320}border: 1px solid var\(--line\)/.test(css),
+  '中文界面字体': /"Microsoft YaHei UI"/.test(css),
+  // linux.do：Chromium 通道 + ECH
+  'linuxdo 适配器': /network: 'chromium'/.test(read('src/adapters/linuxdo.js')),
+  'linuxdo 在索引里': /require\('\.\/linuxdo'\)/.test(read('src/adapters/index.js')),
+  'linuxdo 图标': asar.listPackage(root).some((p) => /logos[\\/]linuxdo\.png$/.test(p)),
+  'Discourse 列表转接口': /latest\|top\|new\|unread\|hot\|c\\\//.test(read('src/services/discourse.js')),
+  '分类名映射': /nodeNames/.test(read('src/adapters/linuxdo.js')),
+  'Chromium 抓取通道': /function chromiumFetch/.test(read('src/services/fetcher.js')),
+  '静默重试': /attempt < 3; attempt\+\+/.test(read('src/services/fetcher.js')),
+  'secure DoH': /secureDnsMode: 'secure'/.test(read('src/services/secure-dns.js')),
+  'ECH 预热': /function warmChromiumSites/.test(main),
+  'DoH 端点白名单': /function secureServers/.test(read('src/services/doh.js')),
+  // 本轮：DoH 只对 linux.do 生效
+  '解析器按站切换': /function scopeSecureDns/.test(main) && /secureDns\.enter\(\)/.test(main),
+  '离开即回系统 DNS': /secureDnsMode: 'off'/.test(read('src/services/secure-dns.js')),
+  '后台核验不留常开': /function withSecureDns/.test(main),
+  '大厅不占 DoH': /大厅不属于任何一个论坛/.test(main),
+  // 本轮：正文配图外壳 / 看图层类名冲突 / 大厅拖动排序
+  '看图层用 id 选择器': /#lightbox \{/.test(css) && !/^\.lightbox \{/m.test(css),
+  '正文配图外壳已拆': /lightbox-wrapper/.test(read('src/services/parser.js')) && /\.meta'\)\.remove\(\)/.test(read('src/services/parser.js')),
+  '配图描边': /\.article img,[\s\S]{0,200}box-shadow: 0 0 0 1px var\(--line\)/.test(css),
+  '大厅可拖动排序': /draggable="true"/.test(app) && /function saveCurrentOrder/.test(app),
+  '排序可持久化': /forum-client:order/.test(app) && /function applySavedOrder/.test(app),
+  // 本轮：V2EX「最热」靠底部「更多新主题」翻页（?tab=hot&p=2 服务端不认）
+  '最热板块单独翻页规则': /id: 'hot'[\s\S]{0,320}next: \{ url: '\/recent\?p=2' \}/.test(v2ex),
+  '板块级 next 覆盖': /function nextRuleFor/.test(parser) && /nextRuleFor\(adapter, pageUrl\)/.test(parser),
+  '固定地址翻页': /if \(rule\.url\) return absolute\(rule\.url, pageUrl\)/.test(parser),
+  '板块高亮反查优先': /const hit = \(adapter\.tabs \|\| \[\]\)\.find/.test(app) && !/const hit = tabId \? null :/.test(app),
+  // 本轮：linux.do 补齐热门/排行榜/网盘资源/精华神帖/原创
+  'linuxdo 热门与排行榜': /id: 'hot', label: '热门'/.test(read('src/adapters/linuxdo.js')) &&
+    /id: 'top', label: '排行榜'/.test(read('src/adapters/linuxdo.js')),
+  'linuxdo 二级分类网盘资源': /id: 'cloud', label: '网盘资源'[\s\S]{0,120}cloud-asset\/94/.test(read('src/adapters/linuxdo.js')),
+  'linuxdo 标签板块': /tag\/精华神帖/.test(read('src/adapters/linuxdo.js')) && /tag\/原创/.test(read('src/adapters/linuxdo.js')),
+  '网盘资源分类名映射': /94: '网盘资源'/.test(read('src/adapters/linuxdo.js')),
+  '标签栏单行滚动': /flex-wrap: nowrap/.test(css) && /\.tabs \{[\s\S]{0,400}overflow-x: auto/.test(css),
+  '标签栏滚轮横向': /ui\.tabs\.scrollLeft \+= event\.deltaY/.test(app),
+  '当前板块滚进视野': /activeButton\.scrollIntoView\(\{ block: 'nearest', inline: 'nearest' \}\)/.test(app),
+  // 本轮：板块标签可拖动排序，每个论坛各存一份
+  '板块可拖动排序': /ui\.tabs\.addEventListener\('pointerdown'/.test(app) && /function saveTabOrder/.test(app),
+  '板块顺序按论坛存': /forum-client:tabs:/.test(app) && /TAB_ORDER_PREFIX \+ adapter\.id/.test(app),
+  '拖完忽略那次点击': /tabDragEndedAt < 250/.test(app),
+  '板块拖动视觉': /\.tab\.dragging \{/.test(css) && /\.tabs\.is-reordering \{/.test(css),
+  // 本轮：进入论坛默认打开排序后的第一个板块
+  '默认板块取排序首位': /function entryUrl\(found\)/.test(app) && /go\(entryUrl\(found\), 'list'\)/.test(app),
+  '没排过序仍走站点首页': /if \(!readTabOrder\(found\.id\)\.length\) return found\.homeUrl/.test(app),
+  '未登录跳过需登录板块': /item\.authOnly && !loggedIn/.test(app),
+  // 本轮：其它论坛也显示账号名（各站昵称来源不同）
+  '昵称解析独立成服务': /require\('\.\/services\/profile'\)/.test(main) && /function resolveProfile/.test(read('src/services/profile.js')),
+  '支持接口型昵称': /if \(conf\.json\)/.test(read('src/services/profile.js')) && /function pickPath/.test(read('src/services/profile.js')),
+  'NGA 昵称接口带 uid': /__lib=ucp&__act=get&uid=\{uid\}/.test(read('src/adapters/nga.js')) && /uidCookie: 'ngaPassportUid'/.test(read('src/adapters/nga.js')),
+  '虎扑昵称走红点接口': /pcmapi\/pc\/space\/v1\/getReddot/.test(read('src/adapters/hupu.js')) && /data\.userInfo\.username/.test(read('src/adapters/hupu.js')),
+  '4D4Y 资料页可达': /profile: \{[^}]{0,300}forumdisplay\.php\?fid=7/.test(read('src/adapters/4d4y.js')),
+  '按钮文字不当昵称': /NOT_A_NAME/.test(read('src/services/profile.js')),
+  // 本轮：观看历史（跨论坛、可回访、按天分组）
+  '观看历史按钮': /id="histBtn"/.test(read('renderer/index.html')) && /id="histPanel"/.test(read('renderer/index.html')),
+  '历史面板样式': /\.hist-panel \{/.test(css) && /\.hist-row:hover \.hist-del/.test(css),
+  '打开帖子即记录': /recordView\(url, data\)/.test(app) && /function recordView/.test(app),
+  '同一帖只留一条': /viewLog\.filter\(\(item\) => item\.url !== key\)/.test(app),
+  '翻页地址归一': /function historyKey/.test(app) && /searchParams\.delete\('p'\)/.test(app),
+  '历史按天分组': /function dayLabel/.test(app) && /class="hist-day"/.test(app),
+  '跨论坛直达帖子': /selectForum\(found\.id, \{ url: entry\.url, kind: 'topic' \}\)/.test(app),
+  '直达后仍可后退': /historyStack = \[\{ url: entryUrl\(found\), kind: 'list', scroll: 0 \}\]/.test(app),
+  '清空需点两下': /classList\.contains\('armed'\)/.test(app) && /确认清空/.test(app),
+  '大厅保留历史按钮': /#chrome\.is-hall #back,[\s\S]{0,160}#chrome\.is-hall #external \{\s*display: none;/.test(css),
+  // 本轮：右键菜单（复制/粘贴/全选）+ 选中高亮 + 链接不接管窗口
+  '右键菜单已接上': /attachContextMenu\(mainWindow\)/.test(main) && /webContents\.on\('context-menu'/.test(main),
+  '菜单项是纯数据': /require\('\.\/services\/context-menu'\)/.test(main) && /function buildContextMenu/.test(read('src/services/context-menu.js')),
+  '整篇复制带出处': /function articleText/.test(read('src/services/context-menu.js')) && /复制整篇正文/.test(read('src/services/context-menu.js')),
+  '右键落点限定正文': /document\.elementFromPoint/.test(main) && /detail\.contains\(hit\)/.test(main),
+  'mediaType 的 none 当空': /params\.mediaType !== 'none'/.test(read('src/services/context-menu.js')),
+  '链接不接管窗口': /attachNavigationGuard\(mainWindow\)/.test(main) && /'will-navigate'/.test(main) && /setWindowOpenHandler/.test(main),
+  '选中高亮可见': /::selection \{\s*background: color-mix\(in srgb, var\(--accent\) 28%, var\(--surface\)\)/.test(css),
+  '拖选文字不误点': /刚在正文里拖选过一段/.test(app) && /刚在标题上拖选过一段/.test(app),
+  // 本轮：收藏（详情页星标 + 跨论坛书架）
+  '收藏按钮与面板': /id="bmBtn"/.test(read('renderer/index.html')) && /id="bmPanel"/.test(read('renderer/index.html')),
+  '收藏存本地': /forum-client:bookmarks/.test(app) && /function saveBookmarks/.test(app),
+  '收藏与历史同归一': /function bookmarkOf[\s\S]{0,160}historyKey\(url\)/.test(app),
+  '虎扑分页归一': urlKeys.includes('hupu\\.com$/i.test(parsed.hostname)'),
+  '详情页星标': /class="detail-star/.test(app) && /function paintDetailStar/.test(app),
+  '星标收进去有回执': /star-bump/.test(css) && /classList\.add\('bump'\)/.test(app),
+  '收藏按论坛分组': /class="hist-day bm-day"/.test(app) && /groups\.sort\(\(a, b\) => b\.items\[0\]\.time/.test(app),
+  '收藏可搜索': /id="bmInput"/.test(read('renderer/index.html')) && /function renderBookmarks/.test(app),
+  '清空收藏也点两下': /function clearBookmarks[\s\S]{0,160}armed/.test(app),
+  '大厅保留收藏按钮': /#chrome\.is-hall #back,[\s\S]{0,160}#chrome\.is-hall #external \{\s*display: none;/.test(css),
+  // 顶栏那个「+」只是打开一个要手写 JSON 的目录，点了等于没反应，已撤掉
+  '顶栏无添加论坛按钮': !read('renderer/index.html').includes('id="addForum"') && !app.includes('openConfig'),
+  // 引用块（回复层级）：parser 归一 + 前端折叠 + 跳楼
+  '引用块归一': /function normalizeQuotes/.test(parser) && /class="q-b"/.test(parser),
+  '虎扑取引用容器': /pick: 'outer'/.test(read('src/adapters/hupu.js')),
+  'seo 副本被清': /\$\('\.seo-dom'\)\.remove\(\)/.test(parser),
+  '长引用可收起': /function foldQuotes/.test(app) && /\.q\.is-folded \.q-b/.test(css),
+  '回复可跳楼': /class="reply-to"/.test(app) && /function jumpToFloor/.test(app) && /replyTo: post\.reply_to_post_number/.test(read('src/services/discourse.js')),
+  // 楼中楼：数据层算关系，渲染层收进父楼
+  '引用关系归一': /function linkReplies/.test(parser) && /function quoteRef/.test(parser),
+  'Discuz 引用按作者时间': /原帖由[\s\S]{0,60}发表/.test(parser),
+  '虎扑补楼层序号': /replySeq: true/.test(read('src/adapters/hupu.js')) && /config\.replySeq/.test(parser),
+  '子回复挂父层': /function buildReplyTree/.test(app) && /class="reply-kids"/.test(app),
+  '子回复可收起': /function setReplyFold/.test(app) && /\.reply-kids \.reply-kids \.reply-kids/.test(css),
+  '跳楼前先展开': /function revealFloor/.test(app),
+  // 虎扑详情改读站点数据 + 楼中楼点开才拉
+  '虎扑详情走数据源': /hupuTopic\.parseTopic/.test(main) && read('src/services/hupu-topic.js').includes('__NEXT_DATA__'),
+  '虎扑楼层去重': /function mergeRows/.test(read('src/services/hupu-topic.js')),
+  '虎扑评论走接口': /forum:hupu-comments/.test(main) && /api\/v2\/reply\/reply/.test(read('src/services/hupu-topic.js')) && /maxpid=\$\{maxpid\}/.test(read('src/services/hupu-topic.js')),
+  '评论入口懒加载': /class="reply-comments/.test(app) && /function openComments/.test(app),
+  // 楼中楼默认收起，点「展开 N 条回复」才看；标题右侧有总开关
+  '子回复默认收起': /class="reply-kids"\$\{nestedOpen \? '' : ' hidden'\}/.test(app) && /\$\{nestedOpen \? '收起' : '展开'\} \$\{kids\.length\} 条回复/.test(app),
+  '楼中楼可一键开合': /function setAllFolds/.test(app) && /class="replies-fold-all/.test(app),
+  '展开态重画不丢': /const openNested = new Set\(\)/.test(app) && /openNested\.add\(key\)/.test(app),
+  '收起态看得出能点': /\.reply-fold:not\(\.is-open\)/.test(css),
+  // 从历史里直接打开 /tid-2.html 时楼号要从 22 起，不能又当 2 楼
+  '楼号按页推算': /baseFloor/.test(read('src/services/hupu-topic.js')) && /floorBase/.test(read('src/services/hupu-topic.js')),
+  '追加按时间重排': /merged\.sort/.test(app) && /floorByKey/.test(app),
+  // 置顶帖折叠：默认收起，搜索时自动展开，键盘也能开合
+  '置顶可折叠': /class="pin-fold/.test(app) && /function togglePins/.test(app),
+  '置顶折叠态可记': /forum-client:pins-open/.test(app),
+  '置顶不挡搜索': /pinsOpen \|\| Boolean\(keyword\)/.test(app),
+  '置顶折叠区不漏行': /\.pin-rows\[hidden\]/.test(css),
+  '置顶条可键盘操作': /\.pin-fold\.focused/.test(app),
+  // 正文视频：虎扑主楼视频要自己拼播放器，站外视频换成卡片，iframe 不放进来
+  '虎扑主楼视频可播': /function videoBlock/.test(read('src/services/hupu-topic.js')) && /data-alt=/.test(read('src/services/hupu-topic.js')),
+  '外链视频换封面卡': /function externalVideoBlock/.test(read('src/services/hupu-topic.js')) && /class="video-link"/.test(read('src/services/hupu-topic.js')),
+  'iframe 播放器变卡片': /VIDEO_SITES/.test(parser) && /video-embed/.test(parser),
+  'video 去自动播补控件': /delete attrs\.autoplay/.test(parser) && /controls/.test(parser),
+  '竖屏视频按比例收窄': /--ar:/.test(read('src/services/hupu-topic.js')) && /max-width: calc\(68vh \* var\(--ar/.test(css),
+  '视频过期地址有兜底': /video\[data-alt\]/.test(app),
+  // 知乎：热榜走站内接口，问题页在隐藏窗口过 JS 挑战后取 DOM
+  '知乎适配器已内置': /id: 'zhihu'/.test(read('src/adapters/zhihu.js')) && /require\('\.\/zhihu'\)/.test(read('src/adapters/index.js')),
+  '知乎热榜走接口': /topstory\/hot-lists\/total/.test(read('src/services/zhihu.js')),
+  '知乎问题页渲染解析': /QuestionHeader-title/.test(read('src/services/zhihu.js')) && /scrollPasses: 4/.test(read('src/services/zhihu.js')),
+  '知乎长正文先点开': /expandText: \['显示全部', '阅读全文'\]/.test(read('src/services/zhihu.js')) && /expandText/.test(read('src/services/browser-render.js')),
+  '知乎登录按 z_c0': /cookiePattern: '\^z_c0\$'/.test(read('src/adapters/zhihu.js')),
+  '知乎登录窗加宽': /loginSize/.test(read('src/adapters/zhihu.js')) && /adapter\.loginSize/.test(main),
+  '知乎走专属解析分支': /adapter\.id === 'zhihu'/.test(main) && /zhihu\.fetchTopic/.test(main),
+  '赞同数徽标': /class="reply-votes"/.test(app) && /\.reply-votes \{/.test(css),
+  '知乎叫回答不叫回复': /adapter\.id === 'zhihu' \? '回答' : '回复'/.test(app),
+  '知乎图标铺满底框': /\.card-logo img\[src\*='zhihu'\] \{[\s\S]{0,120}max-width: 36px/.test(css) && /\.card-logo:has\(> img\[src\*='zhihu'\]\)/.test(css),
+  '知乎图标用 152px PNG': /logo: 'logos\/zhihu\.png'/.test(read('src/adapters/zhihu.js')) && (() => {
+    try {
+      const png = asar.extractFile(root, 'renderer\\logos\\zhihu.png');
+      return png.readUInt32BE(16) === 152 && png.readUInt32BE(20) === 152;
+    } catch (_) {
+      return false;
+    }
+  })(),
+  '点不开的评论数只当文字': /const canLoadComments = Boolean\(adapter && adapter\.id === 'hupu'\)/.test(app) && /\.reply-comment-count \{/.test(css),
+  '未登录给登录入口': /class="reply-login-hint"/.test(app) && /\.reply-login-hint \{/.test(css),
+  // 知乎三个板块：热榜（榜单接口）/ 推荐（推荐流，可翻页）/ 日报（独立站点）
+  '知乎三个板块': /id: 'recommend', label: '推荐'/.test(read('src/adapters/zhihu.js')) && /id: 'daily', label: '日报'/.test(read('src/adapters/zhihu.js')),
+  '知乎推荐走推荐流': /topstory\/recommend/.test(read('src/services/zhihu.js')) && /session_token/.test(read('src/services/zhihu.js')),
+  '知乎推荐可翻页': /function nextRecommendUrl/.test(read('src/services/zhihu.js')) && /function recommendApiUrl/.test(read('src/services/zhihu.js')),
+  '知乎日报走日报接口': /news-at\.zhihu\.com\/api\/4\/news/.test(read('src/services/zhihu.js')) && /function parseDailyStory/.test(read('src/services/zhihu.js')),
+  '日报按日期往前翻': /function previousDay/.test(read('src/services/zhihu.js')) && /before=/.test(read('src/services/zhihu.js')),
+  '日报正文不留回答数': /noReplies: true/.test(read('src/services/zhihu.js')) && /const noReplies = Boolean\(data\.noReplies\)/.test(app),
+  '缺回帖数时右列留空': /item\.replies === null/.test(app) && /\.replies:empty \{/.test(css),
+  // 自动更新：更新目录扫描 + 静默安装 + 顶栏胶囊
+  '更新器已内置': /function compareVersion/.test(read('src/services/updater.js')) && /forum:update-check/.test(main),
+  '更新目录按文件名取版本': /ForumClient-\$\{info\.latest\}-x64\.exe/.test(read('src/services/updater.js')),
+  '静默安装并自动拉起': /'\/S', '--force-run'/.test(read('src/services/updater.js')),
+  '启动后自动查更新': /forum:update-found/.test(main) && /onUpdateFound/.test(read('src/preload.js')),
+  '顶栏更新胶囊': /id="updateChip"/.test(read('renderer/index.html')) && /\.update-chip \{/.test(css),
+  '升级沿用原安装位置': (() => {
+    try {
+      const nsh = require('fs').readFileSync(require('path').join(__dirname, '..', 'build', 'installer.nsh'), 'utf8');
+      return /customInit/.test(nsh) && /Software\\forum-client/.test(nsh) && /InstallLocation/.test(nsh);
+    } catch (_) {
+      return false;
+    }
+  })(),
+  '安装前按文件锁判断是否在跑': (() => {
+    try {
+      const nsh = require('fs').readFileSync(require('path').join(__dirname, '..', 'build', 'installer.nsh'), 'utf8');
+      return !/FIND_PROCESS/.test(nsh) && /FileOpen \$9/.test(nsh) && /resources\\app\.asar/.test(nsh);
+    } catch (_) {
+      return false;
+    }
+  })(),
+  '老卸载器失败不中断安装': (() => {
+    try {
+      const nsh = require('fs').readFileSync(require('path').join(__dirname, '..', 'build', 'installer.nsh'), 'utf8');
+      return /!macro customUnInstallCheck\b/.test(nsh) && /!macro customUnInstallCheckCurrentUser\b/.test(nsh);
+    } catch (_) {
+      return false;
+    }
+  })(),
+  // 本轮：已读状态在刷新后丢失
+  '地址归一模块已打进来': /function normalizeTopicUrl/.test(read('renderer/url-keys.js')) &&
+    /<script src="\.\/url-keys\.js"><\/script>/.test(read('renderer/index.html')),
+  '已读/历史/收藏共用归一': /function topicKey\(url\) \{\s*return normalizeTopicUrl\(url, location\.href\);/.test(app) &&
+    /function historyKey\(url\) \{\s*return normalizeTopicUrl\(url, location\.href\);/.test(app),
+  '老已读数据载入时迁移': /function loadReadMap/.test(app) && /migrated\[forumId\] = next/.test(app),
+  'R 键刷新跳过缓存': /key === 'r' \|\| key === 'R'[\s\S]{0,220}fresh: true/.test(app),
+  '点当前板块即刷新': /const refresh = button\.classList\.contains\('active'\)/.test(app) && /fresh: refresh/.test(app),
+  // 本轮：详情页只看得到第一页回复
+  '4D4Y 详情回复分页': /topic: \{[\s\S]*?next: \{[\s\S]*?selector: '\.pages a\.next'[\s\S]*?pageParam: 'page'[\s\S]*?pageSize: 49/.test(read('src/adapters/4d4y.js')),
+  'V2EX 详情回复分页': /topic: \{[\s\S]*?next: \{[\s\S]*?pageParam: 'p'/.test(read('src/adapters/v2ex.js')),
+  'NGA 详情回复分页': /topic: \{[\s\S]*?next: \{ selector: 'a\.nxt/.test(read('src/adapters/nga.js')),
+  'Discourse 详情分页与追加': /function morePostsUrl/.test(read('src/services/discourse.js')) &&
+    /function parseMore/.test(read('src/services/discourse.js')) &&
+    /\/t\/\$\{topicId\}\.json\?page=/.test(read('src/services/discourse.js')),
+  '更多回复覆盖全站': /adapter\.format === 'discourse'/.test(main) &&
+    /adapter\.render === 'browser'[\s\S]{0,120}renderPage\(adapter, url, 'topic'\)/.test(main),
+  '第 2 页不误删第一楼': /looksMain/.test(read('src/services/parser.js')) && /post1strow0/.test(read('src/services/parser.js')),
+  '回复一律追加不整页翻': /adapter\.id !== 'zhihu'/.test(app) && /loadMoreFloors\(more\)/.test(app)
+};
+for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

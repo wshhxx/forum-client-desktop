@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Forum Client</title>
+    <!-- 首帧之前就定好主题，避免深色模式启动时闪一下白底 -->
+    <script>
+      (function () {
+        var known = { paper: 1, snow: 1, mint: 1, sepia: 1, night: 1 };
+        var saved = '';
+        try {
+          saved = localStorage.getItem('forum-client:theme') || '';
+        } catch (_) {
+          saved = '';
+        }
+        document.documentElement.dataset.theme = known[saved] ? saved : 'paper';
+      })();
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header id="chrome">
+      <div class="toolbar-row">
+        <div class="forum-switch">
+          <button id="forumBtn" class="forum-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="切换论坛 (Ctrl+K)">
+            <span id="forumDot" class="forum-dot"></span>
+            <span id="forumName" class="forum-name">论坛</span>
+            <svg viewBox="0 0 24 24" class="forum-caret"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+          <div id="forumPanel" class="forum-panel hidden" role="menu" aria-label="切换论坛">
+            <div class="fp-search">
+              <input id="fpInput" type="text" placeholder="搜索论坛" autocomplete="off" spellcheck="false" aria-label="搜索论坛" />
+            </div>
+            <div id="fpList" class="fp-list"></div>
+          </div>
+        </div>
+        <div class="history">
+          <button id="back" class="icon-btn" type="button" title="后退 (Q)" aria-label="后退">
+            <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+          </button>
+          <button id="forward" class="icon-btn" type="button" title="前进" aria-label="前进">
+            <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>
+          </button>
+          <button id="reload" class="icon-btn" type="button" title="刷新 (R)" aria-label="刷新">
+            <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7" /></svg>
+          </button>
+          <!-- 观看历史：跨论坛汇总读过的帖子，大厅里也能从这里直接回到上次看的那篇 -->
+          <button id="histBtn" class="icon-btn" type="button" title="观看历史 (H)" aria-label="观看历史" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><path d="M3.4 12a8.6 8.6 0 1 0 2.7-6.2" /><path d="M3 4.4v4.3h4.3" /><path d="M12 7.4V12l3.1 1.9" /></svg>
+          </button>
+          <div id="histPanel" class="hist-panel hidden" role="menu" aria-label="观看历史">
+            <div class="hist-head">
+              <strong>观看历史</strong>
+              <span id="histTotal" class="hist-total"></span>
+              <button id="histClear" class="hist-clear hidden" type="button">清空</button>
+            </div>
+            <div id="histList" class="hist-list"></div>
+          </div>
+          <!-- 收藏：主动留下来的帖子。和历史并排放，都是「回到读过的地方」，
+               区别是历史自动记、收藏是自己挑的。 -->
+          <button id="bmBtn" class="icon-btn" type="button" title="收藏 (B)" aria-label="收藏" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><path d="M12 3.9l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 10l5.8-.8z" /></svg>
+          </button>
+          <div id="bmPanel" class="hist-panel bm-panel hidden" role="menu" aria-label="收藏">
+            <div class="hist-head">
+              <strong>收藏</strong>
+              <span id="bmTotal" class="hist-total"></span>
+              <button id="bmClear" class="hist-clear hidden" type="button">清空</button>
+            </div>
+            <div class="bm-search">
+              <input id="bmInput" type="text" placeholder="搜索标题、节点或论坛" autocomplete="off" spellcheck="false" aria-label="搜索收藏" />
+            </div>
+            <div id="bmList" class="hist-list"></div>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="actions">
+          <!-- 有新版本才出现，平时不占地方 -->
+          <button id="updateChip" class="update-chip hidden" type="button" title="发现新版本">
+            <svg viewBox="0 0 24 24" class="update-icon"><path d="M12 4v10" /><path d="M8 10.5l4 4 4-4" /><path d="M5 19h14" /></svg>
+            <span id="updateText">更新</span>
+          </button>
+          <button id="themeBtn" class="icon-btn" type="button" title="界面背景 (T)" aria-label="界面背景">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="8.2" />
+              <path d="M12 3.8v16.4" />
+              <path d="M12 20.2a8.2 8.2 0 000-16.4" fill="currentColor" stroke="none" opacity="0.55" />
+            </svg>
+          </button>
+          <button id="external" class="icon-btn" type="button" title="在浏览器中打开当前页" aria-label="在浏览器中打开">
+            <svg viewBox="0 0 24 24" class="ext-icon"><path d="M14.7 19.5A8 8 0 1 1 20 12H4" /></svg>
+          </button>
+          <span class="divider"></span>
+          <button id="login" class="icon-btn hidden" type="button" title="登录" aria-label="登录">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6" /><path d="M4.6 20c0-3.7 3.3-5.6 7.4-5.6s7.4 1.9 7.4 5.6" /></svg>
+          </button>
+          <div id="account" class="account hidden">
+            <button id="accountBtn" class="account-btn" type="button" title="账号">
+              <span id="accountAvatar" class="account-avatar">·</span>
+              <span id="accountName" class="account-name">已登录</span>
+              <svg viewBox="0 0 24 24" class="account-caret"><path d="M6 9l6 6 6-6" /></svg>
+            </button>
+            <div id="accountMenu" class="menu hidden" role="menu">
+              <div class="menu-head">
+                <span id="menuAvatar" class="account-avatar">·</span>
+                <div class="menu-id">
+                  <strong id="menuName">已登录</strong>
+                  <small id="menuSub">账号</small>
+                </div>
+              </div>
+              <button id="logout" class="menu-item" type="button" role="menuitem">退出登录</button>
+            </div>
+          </div>
+          <span class="divider hall-sep"></span>
+          <button id="hallBtn" class="hall-btn" type="button" title="返回论坛大厅 (Esc)" aria-label="返回论坛大厅">
+            <svg viewBox="0 0 24 24" class="hall-icon">
+              <rect x="3.2" y="3.2" width="7.6" height="7.6" rx="2.3" />
+              <rect x="13.2" y="3.2" width="7.6" height="7.6" rx="2.3" />
+              <rect x="3.2" y="13.2" width="7.6" height="7.6" rx="2.3" />
+              <rect x="13.2" y="13.2" width="7.6" height="7.6" rx="2.3" />
+            </svg>
+            <span>大厅</span>
+          </button>
+        </div>
+      </div>
+      <div class="tabbar">
+        <nav id="tabs" class="tabs" aria-label="板块导航"></nav>
+        <div id="searchBox" class="list-search hidden">
+          <svg class="search-icon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.4 15.4L21 21" /></svg>
+          <input id="searchInput" type="text" placeholder="过滤标题" autocomplete="off" spellcheck="false" aria-label="按标题过滤" />
+          <span id="searchCount" class="search-count"></span>
+          <button id="searchClose" class="search-close" type="button" title="清除过滤 (Esc)" aria-label="清除过滤">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <button id="searchBtn" class="icon-btn search-toggle hidden" type="button" title="按标题过滤 (/)" aria-label="按标题过滤">
+          <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.4 15.4L21 21" /></svg>
+        </button>
+        <button id="unreadChip" class="unread-chip hidden" type="button" title="只看未读">
+          <span class="dot"></span><span id="unreadText">未读 0</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="view">
+      <div id="loading" class="hidden" aria-hidden="true"></div>
+      <div id="error" class="state hidden"></div>
+      <div id="hall" class="page hall hidden"></div>
+      <div id="list" class="page hidden"></div>
+      <div id="detail" class="page hidden"></div>
+    </main>
+
+    <button id="toTop" class="to-top hidden" type="button" title="回到顶部 (G)" aria-label="回到顶部">
+      <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+    </button>
+
+    <div id="themePanel" class="panel hidden" role="dialog" aria-label="界面背景">
+      <div class="panel-head">
+        <strong>界面背景</strong>
+        <span>选择后自动保存</span>
+      </div>
+      <div id="themeGrid" class="theme-grid"></div>
+      <!-- 版本号放这儿：查更新和确认版本都在同一个地方，顶栏不用再加按钮 -->
+      <div class="panel-foot">
+        <span id="appVersion">版本 …</span>
+        <button id="checkUpdateBtn" class="panel-link" type="button">检查更新</button>
+      </div>
+    </div>
+
+    <!-- 正文大图：点图片进来，点任意处或按 Esc 退出 -->
+    <div id="lightbox" class="viewer hidden" role="dialog" aria-modal="true" aria-label="查看大图">
+      <img id="lightboxImg" alt="" />
+      <button id="lightboxClose" class="lightbox-close" type="button" title="关闭 (Esc)" aria-label="关闭">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+
+    <script src="./url-keys.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,35 @@
+node_modules/
+dist/
+release/
+*.log
+.DS_Store
+Thumbs.db
+
+# 本地预览与截图（回归时现场生成）
+test/preview-app.html
+test/*.png
+
+# 诊断脚本的运行结果
+test/*-result.json
+test/*-trace.json
+test/*-probe.json
+test/secure-dns-test.json
+test/linuxdo-e2e.json
+test/linuxdo-speed.json
+test/doh-session.json
+test/ech-out.txt
+test/ech-err.txt
+test/app-out.txt
+test/app-err.txt
+test/logo-*.json
+# 版式复现用的真实帖子快照（fetch-topic.js 现场抓）
+test/topic-real.json
+test/hupu-topic-real.json
+test/hupu-comments-real.json
+test/hupu-video-topic.json
+test/hupu-link-topic.json
+test/zhihu-hot.json
+test/zhihu-topic.json
+test/zhihu-rec.json
+test/zhihu-daily.json
+test/zhihu-daily-story.json

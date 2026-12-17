@@ -1,0 +1,2830 @@
+/* ==========================================================================
+   静读 · Quiet Reader
+   Forum Client 设计系统 — 为办公场景的长时间阅读设计。
+   5 套背景方案 / 卡片式间隔 / 已读未读区分 / WCAG AA 对比度。
+   ========================================================================== */
+
+:root {
+  /* 表面 —— 暖白纸张，避免纯白刺眼（默认主题 paper） */
+  --paper:          #f5f4ef;
+  --surface:        #fffefa;
+  --surface-2:      #f0efe9;
+  --surface-hover:  #f7f6f0;
+  /* 已读帖子的底色：各主题单独给值，保证“已读比未读更弱”的方向一致 */
+  --read-surface:   #f0efe9;
+
+  /* 描边 */
+  --line:           #e6e2d8;
+  --line-soft:      #f0eee7;
+  --line-strong:    #d8d4c8;
+
+  /* 文字（对比度满足 WCAG AA） */
+  --ink:            #2b2a26;
+  --ink-2:          #54514a;
+  --ink-3:          #7d796f;
+  --ink-4:          #a29e94;
+
+  /* 主色 —— 沉静墨绿 */
+  --accent:         #476b5b;
+  --accent-deep:    #365346;
+  --accent-soft:    #e6eee9;
+  --accent-line:    #cddcd3;
+
+  /* 论坛签名色：由脚本按当前论坛写入，缺省回落到主题主色 */
+  --forum:          var(--accent);
+  --forum-deep:     var(--accent-deep);
+  --forum-soft:     var(--accent-soft);
+  --forum-line:     var(--accent-line);
+
+  /* 语义 */
+  --warn:           #b0574d;
+  --warn-soft:      #f7eae8;
+  /* 状态点：只用于“该站已登录”，和签名色分开，避免和论坛主色打架 */
+  --ok:             #4f8a6a;
+  /* 热度：回复数多的话题才点亮，用来区分“有人聊”和“没人理” */
+  --heat:           #9a4a2c;
+  --heat-soft:      #f4e5dc;
+  /* 收藏星标：暖金。刻意不复用主色 —— 主色在这里表示「当前/激活」，
+     收藏是物品状态，用颜色分开才不会把顶栏的选中项也读成收藏 */
+  --star:           #b3812f;
+
+  /* 细节 */
+  --scroll-thumb:   #d7d3c8;
+  --scroll-thumb-2: #c1bcae;
+  --chrome-inset:   rgba(255, 255, 255, 0.7);
+
+  /* 排印 */
+  --font:           "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --fs-xs:          12px;
+  --fs-sm:          13px;
+  --fs-md:          14px;
+  --fs-list:        15.5px;
+  --fs-lg:          18px;
+  --fs-xl:          24px;
+
+  /* 间距 —— 8pt 系统 */
+  --sp-1:           4px;
+  --sp-2:           8px;
+  --sp-3:           12px;
+  --sp-4:           16px;
+  --sp-5:           20px;
+  --sp-6:           24px;
+  --sp-7:           28px;
+  --sp-8:           32px;
+
+  /* 圆角 */
+  --r-sm:           6px;
+  --r-md:           9px;
+  --r-lg:           12px;
+  --r-pill:         999px;
+
+  /* 阴影 */
+  --shadow-sm:      0 1px 2px rgba(43, 42, 38, 0.05);
+  --shadow-md:      0 4px 14px rgba(43, 42, 38, 0.08);
+
+  /* 动效 */
+  --ease:           cubic-bezier(0.2, 0.7, 0.3, 1);
+  --t:              160ms var(--ease);
+}
+
+/* --------------------------------------------------------------------------
+   背景方案 —— 5 套，只切换变量，不动结构
+   -------------------------------------------------------------------------- */
+
+/* 主题挂在 <html> 上：内联脚本可在首帧前设好，深色模式启动不闪白 */
+/* 清透白：最明亮，信息对比最清晰 */
+html[data-theme='snow'] {
+  --paper:          #ffffff;
+  --surface:        #ffffff;
+  --surface-2:      #f3f5f8;
+  --surface-hover:  #f7f9fb;
+  --read-surface:   #f5f7fa;
+  --line:           #e3e8ee;
+  --line-soft:      #eef1f5;
+  --line-strong:    #ccd4df;
+  --ink:            #1d232b;
+  --ink-2:          #4a5260;
+  --ink-3:          #78828f;
+  --ink-4:          #a1a9b6;
+  --accent:         #2f6fb3;
+  --accent-deep:    #235590;
+  --accent-soft:    #e8f1fa;
+  --accent-line:    #c6dcf0;
+  --heat:           #b4471f;
+  --heat-soft:      #fbe9e0;
+  --scroll-thumb:   #cfd6e0;
+  --scroll-thumb-2: #b6c0cd;
+}
+
+/* 护眼绿：豆沙绿底，久看最放松 */
+html[data-theme='mint'] {
+  --paper:          #e3ecdd;
+  --surface:        #f6faf2;
+  --surface-2:      #e8f1e2;
+  --surface-hover:  #eef6e9;
+  --read-surface:   #e9f2e3;
+  --line:           #cfe0c7;
+  --line-soft:      #dfeada;
+  --line-strong:    #b9d1af;
+  --ink:            #23301f;
+  --ink-2:          #44523c;
+  --ink-3:          #6d7c64;
+  --ink-4:          #96a48c;
+  --accent:         #3f6b45;
+  --accent-deep:    #2e5234;
+  --accent-soft:    #dbead4;
+  --accent-line:    #bbd5b1;
+  --heat:           #8a5a2b;
+  --heat-soft:      #efe5d3;
+  --scroll-thumb:   #c3d6ba;
+  --scroll-thumb-2: #aec5a4;
+}
+
+/* 米黄羊皮：暖黄纸书质感 */
+html[data-theme='sepia'] {
+  --paper:          #efe4cd;
+  --surface:        #fbf5e7;
+  --surface-2:      #f2e8d4;
+  --surface-hover:  #f7efdd;
+  --read-surface:   #f3e9d6;
+  --line:           #ded0b4;
+  --line-soft:      #ebe0ca;
+  --line-strong:    #cbb995;
+  --ink:            #2e2617;
+  --ink-2:          #514733;
+  --ink-3:          #7b6e54;
+  --ink-4:          #a0937a;
+  --accent:         #8a6a3a;
+  --accent-deep:    #6c5028;
+  --accent-soft:    #f0e2c6;
+  --accent-line:    #dbc69e;
+  --heat:           #8a4a24;
+  --heat-soft:      #f2e3cd;
+  --scroll-thumb:   #d6c5a3;
+  --scroll-thumb-2: #c2ae89;
+}
+
+/* 夜间深色：暗光环境不刺眼 */
+html[data-theme='night'] {
+  color-scheme: dark;
+  --paper:          #171a15;
+  --surface:        #1f231c;
+  --surface-2:      #272c24;
+  --surface-hover:  #232820;
+  --read-surface:   #1a1e17;
+  --line:           #343b2f;
+  --line-soft:      #2b3128;
+  --line-strong:    #434c3d;
+  --ink:            #e8e6dd;
+  --ink-2:          #c4c1b4;
+  --ink-3:          #9b988c;
+  --ink-4:          #777467;
+  --accent:         #7fb59a;
+  --accent-deep:    #aad7c0;
+  --accent-soft:    #253129;
+  --accent-line:    #384a3f;
+  --warn:           #e08b7f;
+  --warn-soft:      #332622;
+  --ok:             #6fae8a;
+  --heat:           #e2a173;
+  --heat-soft:      #3a2a20;
+  --star:           #d8ad5c;
+  --scroll-thumb:   #3b4237;
+  --scroll-thumb-2: #4c5546;
+  --chrome-inset:   rgba(255, 255, 255, 0.03);
+  --shadow-sm:      0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md:      0 8px 22px rgba(0, 0, 0, 0.55);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+/* 窗口底色跟随主题，缩放窗口时不会露出白边 */
+html {
+  background: var(--paper);
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  -webkit-font-smoothing: antialiased;
+  transition: background 220ms var(--ease), color 220ms var(--ease);
+}
+
+/* 选中高亮：原来用 accent-soft，深色主题下（#253129 对底色 #1f231c）几乎同色，
+   选中了看不出来，像“不让复制”。改成主色与底色混合，5 套背景都一眼能看见，
+   文字仍用正文色，不会因为反色而不好读。 */
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, var(--surface));
+  color: var(--ink);
+}
+
+:where(button, select, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#view::-webkit-scrollbar {
+  width: 10px;
+}
+#view::-webkit-scrollbar-track {
+  background: transparent;
+}
+#view::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 3px solid var(--paper);
+  border-radius: var(--r-pill);
+}
+#view::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-2);
+}
+
+/* --------------------------------------------------------------------------
+   顶栏
+   -------------------------------------------------------------------------- */
+#chrome {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: 12px var(--sp-5) 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 var(--chrome-inset) inset;
+  user-select: none;
+}
+
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 36px;
+}
+
+/* ---- 论坛切换 -------------------------------------------------------------
+   原生的 select 在 Windows 上是一块系统白底菜单，和 5 套背景方案都不搭；
+   宽度还会被最长站名撑开，把历史按钮和右侧工具一路挤走。
+   改成自绘面板：主色方块 + 名称 + 域名，宽度固定，长名省略。 */
+.forum-switch {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 顶栏左段是“当前在哪”：论坛胶囊带一点本站签名色的底，
+   字号提一档、高度 36px。板块标签保持 13px 的中性色，
+   两行之间加一条发丝线，层级一眼能分开。 */
+/* 「返回大厅」原来在左上角，紧挨着后退箭头 —— 从浏览器带来的手感是
+   左上角那个箭头就是后退，于是每次想后退都先退出了论坛。
+   挪到右上角工具组末端，用 2×2 卡片网格（大厅本身就是一面卡片墙）作图标，
+   与左侧的导航彻底分开；尺寸收成 32px，和这排图标同高。 */
+.hall-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-left: var(--sp-1);
+  padding: 0 10px 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t), color var(--t), border-color var(--t), transform var(--t);
+}
+.hall-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hall-btn:hover {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.hall-btn:active {
+  transform: scale(0.96);
+}
+/* 窗口收窄时先收掉“大厅”两个字，只留四方格图标（title 里仍有完整说明），
+   宽度落到和这排图标一样的 32px，右侧工具组不会被挤出窗口 */
+@media (max-width: 1024px) {
+  .hall-btn {
+    margin-left: 0;
+    padding: 0 8px;
+  }
+  .hall-btn span {
+    display: none;
+  }
+}
+
+.forum-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  min-width: 136px;
+  max-width: 268px;
+  padding: 0 11px;
+  border: 1px solid var(--forum-line);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--forum) 8%, var(--surface));
+  color: var(--ink);
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.forum-btn:hover,
+.forum-btn[aria-expanded="true"] {
+  border-color: var(--forum);
+  background: color-mix(in srgb, var(--forum) 13%, var(--surface));
+}
+.forum-btn:focus-visible {
+  outline: none;
+  border-color: var(--forum);
+  box-shadow: 0 0 0 3px var(--forum-soft);
+}
+/* 大厅里没有“当前论坛”，胶囊退成中性色，不和卡片抢注意力 */
+#chrome.is-hall .forum-btn {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* 每个论坛一个签名色：只在色点、标签、列表左缘出现，
+   不替换全局主色，5 套背景方案的调性保持不变。
+   刻意不加光晕——加了就像“录制中”的状态灯。 */
+.forum-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
+  background: var(--forum);
+  transition: background var(--t);
+}
+.forum-dot.muted {
+  background: var(--ink-4);
+}
+.forum-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forum-caret {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.5;
+}
+
+.forum-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 95;
+  width: 296px;
+  max-width: calc(100vw - 40px);
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.fp-search {
+  padding: 2px 2px 8px;
+}
+/* 论坛少的时候搜索是多余的，收起来让面板更紧凑 */
+.forum-panel.compact .fp-search {
+  display: none;
+}
+.fp-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.fp-search input:focus {
+  outline: none;
+  border-color: var(--forum);
+  background: var(--surface);
+}
+.fp-list {
+  max-height: 322px;
+  overflow-y: auto;
+}
+.fp-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t);
+}
+.fp-item.active {
+  background: color-mix(in srgb, var(--item-color) 9%, transparent);
+}
+.fp-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--item-color) 13%, transparent);
+  color: var(--item-color);
+  font-size: 11px;
+  font-weight: 700;
+}
+.fp-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.fp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.fp-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+}
+.fp-tag {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.fp-tag.current {
+  background: var(--forum-soft);
+  color: var(--forum);
+}
+.fp-empty {
+  padding: 20px 10px;
+  color: var(--ink-4);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.history,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 观看历史面板以这一组为定位锚点（左对齐，贴在后退键下方） */
+.history {
+  position: relative;
+}
+
+/* 右侧是工具，不是内容：默认压低一档，鼠标过来才提亮，
+   这样顶栏的视觉重量集中在“论坛 + 板块”，而不是一排图标 */
+.actions .icon-btn {
+  color: var(--ink-3);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background var(--t), color var(--t), border-color var(--t), transform var(--t);
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.icon-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+.icon-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--sp-1);
+  background: var(--line);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+/* 账号：已登录时显示为头像 + 用户名胶囊 */
+.account {
+  position: relative;
+}
+.account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  max-width: 190px;
+  padding: 0 9px 0 4px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.account-btn:hover {
+  border-color: var(--accent);
+}
+.account-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent-deep);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
+}
+.account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-caret {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.65;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 90;
+  min-width: 224px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  animation: pop-in 140ms var(--ease);
+}
+.menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  padding: 8px 8px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.menu-head .account-avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+.menu-id {
+  min-width: 0;
+}
+.menu-id strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+.menu-id small {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+.menu-item:hover {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* --------------------------------------------------------------------------
+   观看历史面板
+   从左侧导航下方拉出一块列表，贴着「后退」这一侧 —— 它和后退是同一件事：
+   都是回到读过的地方，只是这里能回到几天前，而且跨论坛。
+   -------------------------------------------------------------------------- */
+.hist-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 96;
+  display: flex;
+  flex-direction: column;
+  width: 376px;
+  max-width: calc(100vw - 32px);
+  max-height: min(72vh, 580px);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  animation: pop-in 140ms var(--ease);
+}
+.hist-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 11px 10px 9px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.hist-head strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+.hist-total {
+  flex: 1 1 auto;
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+}
+.hist-clear {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background var(--t), color var(--t), border-color var(--t);
+}
+.hist-clear:hover {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+/* 清空要点两下，第二下之前按钮一直是红的，提示“再点就没了” */
+.hist-clear.armed {
+  border-color: color-mix(in srgb, var(--warn) 38%, transparent);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 600;
+}
+.hist-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 2px 6px 8px;
+}
+/* 分组标题吸顶：翻到中间也知道现在是哪天看的 */
+.hist-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 8px 4px;
+  background: var(--surface);
+  color: var(--ink-4);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.hist-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: background var(--t);
+}
+.hist-row:hover {
+  background: var(--surface-2);
+}
+.hist-row:focus-visible {
+  outline: none;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.hist-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--item-color) 13%, transparent);
+  color: var(--item-color);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hist-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+/* 标题最多两行：一行放不下长标题，两行又不至于把面板撑成一篇摘要 */
+.hist-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.38;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.hist-meta {
+  overflow: hidden;
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 单条删除只在悬停/聚焦时露出来，平时不往列表里撒一排叉 */
+.hist-del {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--ink-4);
+  font-size: 15px;
+  line-height: 19px;
+  text-align: center;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--t), background var(--t), color var(--t);
+}
+.hist-row:hover .hist-del,
+.hist-row:focus-visible .hist-del {
+  opacity: 1;
+}
+.hist-del:hover {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.hist-empty {
+  padding: 28px 12px 32px;
+  color: var(--ink-4);
+  font-size: var(--fs-sm);
+  line-height: 1.9;
+  text-align: center;
+}
+.hist-empty small {
+  font-size: var(--fs-xs);
+  opacity: 0.9;
+}
+
+/* 收藏面板：骨架直接复用 history 那一套（同样的定位、行、删除手感），
+   只多两样东西 —— 一条搜索框，和按论坛分组的组标题。 */
+.bm-search {
+  flex: 0 0 auto;
+  padding: 8px 10px 4px;
+}
+.bm-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.bm-search input:focus {
+  outline: none;
+  border-color: var(--accent-line);
+  background: var(--surface);
+}
+.bm-search input::placeholder {
+  color: var(--ink-4);
+}
+/* 组标题沿用吸顶的 .hist-day，这里把它排成一行：色点 + 论坛名 + 条数 */
+.bm-day {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bm-day-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--item-color);
+}
+.bm-day-name {
+  overflow: hidden;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bm-day-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+/* 板块导航 + 未读筛选 */
+.tabbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  /* 发丝线把“当前在哪”（上一行）和“板块导航”（这一行）分开 */
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+/* 大厅是选择论坛的地方，没有“当前板块”可指，整行收起 */
+#chrome.is-hall .tabbar {
+  display: none;
+}
+/* 大厅里没有“当前页面”，后退/前进/刷新/开外链都是死按钮。
+   与其灰着占位，不如直接收起来，顶栏只剩“切换论坛 + 主题 + 添加”。
+   观看历史是例外：它不依赖“当前页面”，恰恰是大厅里最有用的一颗——
+   开机停在大厅，点一下就能回到昨晚读到一半的那篇。 */
+#chrome.is-hall #back,
+#chrome.is-hall #forward,
+#chrome.is-hall #reload,
+#chrome.is-hall #external {
+  display: none;
+}
+/* 大厅里「返回大厅」自己也是死的，连着它前面那条分隔线一起收起 */
+#chrome.is-hall .hall-sep {
+  display: none;
+}
+.tabs {
+  display: flex;
+  flex: 1 1 auto;
+  /* 标签一多就换行的话，第二行会孤零零挂一个（linux.do 有 14 个标签，
+     1280 宽下「原创」正好被挤到下一行），还把顶栏顶高。
+     改成单行横向滚动：高度恒定，也不会出现孤行。 */
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* active 的边框和焦点环贴着容器边缘时会被 overflow 裁掉；
+     右侧留一点，标签塞满时最后一个也不会贴住放大镜 */
+  padding-block: 2px;
+  padding-right: var(--sp-2);
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  /* 横向拖动用来排序，竖着划仍然交给页面滚动 */
+  touch-action: pan-y;
+  transition: background var(--t), color var(--t), border-color var(--t);
+}
+.tab:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+/* 板块可以按住左右拖动排序：拖起来的那一颗让位半透明，
+   横向手势交给脚本（竖着划仍然滚页面，别把翻页手势抢走） */
+.tab.dragging {
+  background: var(--surface-2);
+  border-color: var(--forum-line);
+  color: var(--ink);
+  opacity: 0.55;
+}
+.tabs.is-reordering {
+  cursor: grabbing;
+  user-select: none;
+}
+.tab.active {
+  background: var(--forum-soft);
+  border-color: var(--forum-line);
+  color: var(--ink);
+  font-weight: 600;
+}
+.tab.active::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--forum);
+  vertical-align: 2px;
+}
+/* 需要登录的版块：虚线边框提示，点击仍给出明确指引 */
+.tab.locked {
+  border-style: dashed;
+  border-color: var(--line);
+  color: var(--ink-4);
+}
+.tab-hint {
+  padding: 5px var(--sp-2);
+  color: var(--ink-4);
+  font-size: var(--fs-sm);
+}
+
+/* 键盘提示：已从界面移除，快捷键写在各自按钮的悬浮提示里 */
+
+.unread-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.unread-chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.unread-chip.empty .dot {
+  background: var(--ink-4);
+}
+.unread-chip:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-deep);
+}
+.unread-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-deep);
+}
+
+/* 更新提示：只在发现新版本时冒出来，和顶栏其它胶囊同高同圆角 */
+.update-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.update-chip .update-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.update-chip:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.update-chip.is-busy {
+  cursor: progress;
+  opacity: 0.72;
+}
+@media (max-width: 1024px) {
+  .update-chip {
+    padding: 0 8px;
+  }
+}
+
+/* 标题过滤：平时收成放大镜，点开或按 / 才展开，
+   免得顶栏常年被一个输入框占掉 200px。 */
+.list-search {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  width: 216px;
+  height: 28px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  transition: border-color var(--t), box-shadow var(--t);
+}
+.list-search:focus-within {
+  border-color: var(--forum);
+  box-shadow: 0 0 0 2px var(--forum-soft);
+}
+.search-icon {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.list-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.list-search input:focus {
+  outline: none;
+}
+.list-search input::placeholder {
+  color: var(--ink-4);
+}
+.search-count {
+  flex: 0 0 auto;
+  color: var(--ink-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.search-count:empty {
+  display: none;
+}
+.search-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-4);
+  cursor: pointer;
+}
+.search-close svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.search-close:hover {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+/* 过滤命中为空时的兜底提示 */
+.state .clear-filter {
+  margin-left: 10px;
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+}
+
+/* --------------------------------------------------------------------------
+   内容区
+   -------------------------------------------------------------------------- */
+#view {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* 预留滚动条槽位：列表与详情切换时内容不会左右跳一下 */
+  scrollbar-gutter: stable;
+  transition: opacity 0.14s ease;
+}
+
+/* 真正在等网络时才淡出当前内容（缓存命中不会触发） */
+#view.is-loading {
+  opacity: 0.45;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* 内容铺满窗口，只有超宽屏才限制阅读宽度 */
+.page {
+  width: 100%;
+  padding: var(--sp-4) var(--sp-5) 64px;
+}
+@media (min-width: 1440px) {
+  .page {
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+}
+
+.state {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 64px var(--sp-5) 56px;
+  color: var(--ink-3);
+  font-size: var(--fs-md);
+  line-height: 1.75;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+   论坛大厅 —— 两级结构的入口
+   卡片不做上浮（和列表保持同一套交互语言），只用左侧签名色条表明是哪一站。
+   -------------------------------------------------------------------------- */
+.hall {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding-top: var(--sp-6);
+}
+.hall-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-5);
+  margin-bottom: var(--sp-6);
+  border-bottom: 1px solid var(--line);
+}
+.hall-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.hall-sub {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+.hall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
+  gap: var(--sp-3);
+}
+.forum-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 17px var(--sp-4) 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t), box-shadow var(--t);
+}
+.forum-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--card-color);
+  opacity: 0;
+  transition: opacity var(--t);
+}
+.forum-card:hover,
+.forum-card.focused {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+.forum-card:hover::before,
+.forum-card.focused::before {
+  opacity: 1;
+}
+.forum-card.focused {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--card-color) 24%, transparent);
+}
+/* 拖动排序中的卡片：淡下去、略缩小，让下面的插入位置看得清 */
+.forum-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
+  cursor: grabbing;
+}
+/* 有 logo 的论坛用真 logo，没有的回退到首字母砖。
+   两者都占 36px 高的一行，所以卡片里对齐一致。
+   深色主题下黑字 logo 会消失，因此给所有 logo 垫一块浅色底。 */
+.card-logo {
+  display: inline-flex;
+  /* 不加 align-self 会被 flex 列拉成整行宽 */
+  align-self: flex-start;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  margin-bottom: var(--sp-3);
+  padding: 0 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--card-color) 9%, var(--surface));
+}
+.card-logo img {
+  display: block;
+  width: auto !important;
+  height: auto !important;
+  max-width: 104px;
+  max-height: 26px;
+  object-fit: contain;
+}
+/* 虎扑是方形印章，同样高度下只有 29px 宽，视觉上会掉一档 */
+.card-logo img[src*='hupu'] {
+  max-width: 48px;
+  max-height: 32px;
+}
+/* linux.do 是圆形徽标，自带浅色描边，要高一档才看得出三段色环 */
+.card-logo img[src*='linuxdo'] {
+  max-width: 32px;
+  max-height: 32px;
+}
+/* 4D4Y 的 logo 本身就是一块实色底板，如果只当普通字标缩到 96px 宽，
+   就会在淡紫底框里空出一圈（上下各 7px、左右各 9px），像是没铺满。
+   这里让它直接充当底框：图标按 114×36（= 96 + 左右内边距 18）重绘过，
+   容器去掉内边距与底色，四边与其它卡片的字标边缘严格对齐。 */
+.card-logo img[src*='4d4y'] {
+  max-width: 114px;
+  max-height: 36px;
+  border-radius: 9px;
+}
+/* 知乎是 app 图标：蓝底白字自带圆角，缩在 104×26 里四周全是空框。
+   让图标自己当底框，铺满 36px 见方。 */
+.card-logo img[src*='zhihu'] {
+  max-width: 36px;
+  max-height: 36px;
+  border-radius: 9px;
+}
+html[data-theme='night'] .card-logo {
+  background: #f0efea;
+}
+/* 放在夜间主题之后，覆盖掉那块浅色底 */
+.card-logo:has(> img[src*='4d4y']),
+.card-logo:has(> img[src*='zhihu']) {
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.card-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: var(--sp-3);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-color) 13%, transparent);
+  color: var(--card-color);
+  font-size: 13px;
+  font-weight: 700;
+}
+.card-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-host {
+  overflow: hidden;
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 7px;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+.card-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.card-state::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-4);
+}
+.card-state.on::before {
+  background: var(--ok);
+}
+/* 未登录的卡片直接在卡片里登录：点这里不会进论坛，
+   只弹该站的登录窗，登录完卡片状态自己变。 */
+.card-login {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--card-color) 42%, var(--line));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--card-color) 8%, transparent);
+  color: var(--card-color);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.card-login:hover {
+  border-color: var(--card-color);
+  background: color-mix(in srgb, var(--card-color) 17%, transparent);
+}
+/* 夜间主题下签名色本身偏暗，当文字色会发闷，混白提亮 */
+html[data-theme='night'] .card-login {
+  border-color: color-mix(in srgb, var(--card-color) 48%, transparent);
+  color: color-mix(in srgb, var(--card-color) 40%, #ffffff);
+}
+/* 卡片不再是 <button>（里面要放登录按钮），焦点态自己画 */
+.forum-card:focus-visible {
+  outline: none;
+  border-color: var(--card-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--card-color) 26%, transparent);
+}
+.card-recent {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 11px;
+}
+#error {
+  color: var(--warn);
+}
+.error-text {
+  white-space: pre-wrap;
+}
+.error-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: var(--sp-4);
+}
+.state button {
+  padding: 7px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: border-color var(--t), color var(--t), background var(--t);
+}
+.state button:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+#error button {
+  border-color: #e3c9c5;
+  color: var(--warn);
+}
+#error button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+#error button.primary:hover {
+  background: var(--accent-deep);
+  color: #fff;
+}
+.state .primary {
+  border-color: var(--accent);
+}
+
+/* 加载指示：顶部 2px 进度条，不占布局 */
+#loading {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 100;
+  overflow: hidden;
+  pointer-events: none;
+}
+#loading::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  background: var(--accent);
+  animation: loading-slide 1.15s ease-in-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   主题列表 —— 卡片式，帖子间隔一眼可见
+   -------------------------------------------------------------------------- */
+#list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t), box-shadow var(--t);
+}
+/* 悬停时左缘浮出当前论坛的签名色：扫读时不吵，交互时给一点归属感 */
+.row::before {
+  content: "";
+  position: absolute;
+  top: 24%;
+  bottom: 24%;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--forum);
+  opacity: 0;
+  transition: opacity var(--t);
+}
+.row:hover::before,
+.row.focused::before {
+  opacity: 0.85;
+}
+/* 悬停只做“点亮”，不位移：列表是连续扫描的，卡片上下浮动会打断视线 */
+.row:hover {
+  border-color: var(--forum-line);
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+.row.focused {
+  border-color: var(--forum);
+  box-shadow: 0 0 0 2px var(--forum-soft);
+}
+
+/* 已读：整行降饱和，标题变浅。
+   边框保持常规深浅，确保卡片间隔始终清楚，只是内容被弱化。 */
+.row.is-read {
+  background: var(--read-surface);
+  box-shadow: none;
+}
+/* 已读卡片也要有悬停反馈，否则鼠标移上去像失灵 */
+.row.is-read:hover {
+  background: var(--surface-hover);
+}
+.row.is-read .row-title {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.row.is-read .avatar {
+  opacity: 0.55;
+}
+.row.is-read .replies {
+  background: transparent;
+  color: var(--ink-4);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+/* 置顶：底色下沉一档、标题降一级，表示“这条不常变”。
+   徽标用当前论坛的签名色，和顶栏、标签保持同一套归属感。 */
+.row.is-pinned {
+  background: var(--surface-2);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.row.is-pinned:hover {
+  background: var(--surface-hover);
+}
+.row.is-pinned .row-title {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.row.is-pinned .avatar {
+  opacity: 0.7;
+}
+/* 置顶行底色本身就是 surface-2，和回复数胶囊同色，胶囊会“消失”。
+   这里把胶囊抬回 surface 并补一圈描边，右列才和普通行一致。 */
+.row.is-pinned .replies {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pin-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  margin-right: 7px;
+  padding: 0 6px;
+  border: 1px solid var(--forum-line);
+  border-radius: 5px;
+  background: var(--forum-soft);
+  color: var(--forum);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+}
+/* 深色主题下签名色本身偏暗，直接当文字色看不清，混白提亮 */
+html[data-theme='night'] .pin-tag {
+  border-color: color-mix(in srgb, var(--forum) 46%, transparent);
+  background: color-mix(in srgb, var(--forum) 20%, transparent);
+  color: color-mix(in srgb, var(--forum) 40%, #ffffff);
+}
+
+/* 置顶折叠条：一整条虚线抽屉把手，收起时只留这一行。
+   置顶帖常年不动，默认收起来，给当天的帖子腾出首屏。 */
+.pin-fold {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t), color var(--t);
+}
+.pin-fold:hover,
+.pin-fold.focused {
+  border-color: var(--forum-line);
+  background: var(--forum-soft);
+  color: var(--forum);
+}
+.pin-fold svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t);
+}
+.pin-fold.is-open svg {
+  transform: rotate(90deg);
+}
+.pin-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* flex 会把 [hidden] 盖掉，得显式关掉 */
+.pin-rows[hidden] {
+  display: none;
+}
+
+/* 置顶组与正常列表之间的分隔：两端淡出，不用横贯一条硬线 */
+.list-sep {
+  height: 1px;
+  margin: 3px 2px 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--line-strong) 12%,
+    var(--line-strong) 88%,
+    transparent
+  );
+}
+
+/* 未读：标题前实心点，标题加粗 */
+.row.is-unread .row-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 2px;
+}
+
+.avatar,
+.reply-avatar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 13.5px;
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px rgba(43, 42, 38, 0.04);
+  transition: opacity var(--t);
+}
+
+/* 深色主题下，浅色莫兰迪块会变成刺眼的白块；统一压成深色块 + 主题色字 */
+html[data-theme='night'] .avatar,
+html[data-theme='night'] .reply-avatar,
+html[data-theme='night'] .account-avatar {
+  background: var(--surface-2) !important;
+  color: var(--accent-deep) !important;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.row-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.row-title {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-list);
+  font-weight: 600;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--t);
+}
+.row:hover .row-title {
+  color: var(--accent-deep);
+}
+.row-meta {
+  margin-top: 5px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node {
+  display: inline-block;
+  margin-right: var(--sp-2);
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  vertical-align: 1px;
+}
+.row.is-read .node {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-4);
+}
+.replies {
+  flex: 0 0 auto;
+  /* 1～3 位数字都落在同一宽度上，右列才不会一位一个尺寸地“跳崖” */
+  min-width: 46px;
+  padding: 5px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background var(--t), color var(--t);
+}
+/* 有人聊的帖子才点亮：40 条以上走主题色，200 条以上走热度色。
+   冷清帖子的数字保持中性，扫读时注意力会自然落到有讨论的地方。 */
+.replies.warm {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+/* 没有回帖数的列表（知乎日报）：只占住右列的宽度，别留一个空白胶囊 */
+.replies:empty {
+  min-width: 46px;
+  padding: 0;
+  background: transparent;
+}
+.replies.hot {
+  background: var(--heat-soft);
+  color: var(--heat);
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 12px;
+  /* 和列表行用同一套实线卡片语言，虚线会读成“占位、未完成” */
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+  transition: all var(--t);
+}
+.more::after {
+  content: "→";
+  font-size: 15px;
+  line-height: 1;
+  transition: transform var(--t);
+}
+.more:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent-line);
+  color: var(--accent-deep);
+}
+.more:hover::after {
+  transform: translateX(3px);
+}
+/* 键盘 J/K 也能落到“下一页”，纯键盘就能翻页 */
+.more.focused {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--accent-deep);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* --------------------------------------------------------------------------
+   帖子详情
+   -------------------------------------------------------------------------- */
+.detail-head {
+  position: relative;
+  padding: var(--sp-3) 0 var(--sp-5);
+  border-bottom: 1px solid var(--line);
+}
+.detail-head h1 {
+  /* 给右上角星标留位：长标题不会钻到按钮底下 */
+  padding-right: 46px;
+  margin: 0 0 var(--sp-3);
+  color: var(--ink);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+/* 收藏星标：和标题同一行靠右。平时是淡淡的描边，收进去才点亮，
+   不占正文宽度也不抢标题的注意力。 */
+.detail-star {
+  position: absolute;
+  top: var(--sp-3);
+  right: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  /* 比正文的次要文字再深一档：太淡的话，这颗星等于不存在 */
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background var(--t), color var(--t), border-color var(--t);
+}
+.detail-star svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  transition: fill var(--t), transform var(--t);
+}
+.detail-star:hover {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--star);
+}
+.detail-star.is-on {
+  color: var(--star);
+}
+.detail-star.is-on svg {
+  fill: color-mix(in srgb, var(--star) 46%, transparent);
+}
+.detail-star:active svg {
+  transform: scale(0.9);
+}
+/* 刚收进去时弹一下：没有提示条，这一点动效就是「收到了」的回执 */
+.detail-star.bump svg {
+  animation: star-bump 320ms var(--ease);
+}
+@keyframes star-bump {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.detail-meta {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.article {
+  padding: var(--sp-6) 0 var(--sp-3);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.85;
+  word-break: break-word;
+}
+.article p,
+.reply-content p {
+  margin: 0 0 var(--sp-4);
+}
+/* 知乎未登录只能看 3 条回答：一条虚线提示，点一下就去登录 */
+.reply-login-hint {
+  display: block;
+  width: 100%;
+  margin: var(--sp-4) 0 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  text-align: center;
+  cursor: pointer;
+}
+.reply-login-hint:hover {
+  border-color: var(--forum);
+  color: var(--forum);
+}
+
+/* 知乎问题头部的「关注 / 浏览」：一行小字，别和问题描述抢注意力 */
+.article .topic-stats {
+  color: var(--ink-4);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  margin-bottom: var(--sp-4);
+}
+/* 知乎正文给「实体词」（人名、公司名）加了搜索链接，后面跟一根小图标。
+   我们没带知乎的样式表，那根 SVG 会撑成一个突兀的加号，只留文字。 */
+.article a.RichContent-EntityWord svg,
+.reply-content a.RichContent-EntityWord svg {
+  display: none;
+}
+.article a.RichContent-EntityWord,
+.reply-content a.RichContent-EntityWord {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dashed color-mix(in srgb, currentColor 40%, transparent);
+}
+.article img,
+.reply-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r-md);
+  /* 很多配图本身是深色截图，夜间主题下会和背景糊成一片，
+     给一圈极淡的描边把边界交代清楚（用阴影不占布局） */
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--line);
+  /* 正文图片可点开看大图，光标先说明这件事 */
+  cursor: zoom-in;
+  transition: opacity var(--t);
+}
+.article img:hover,
+.reply-content img:hover {
+  opacity: 0.9;
+}
+/* 配图外面常包着一层 <a>（点图看大图），链接的下划线不该画在图片下面 */
+.article a:has(> img),
+.reply-content a:has(> img) {
+  border-bottom: none;
+}
+/* 兜底：站点自带的文件名/尺寸说明（Discourse 的 .meta）一律不显示 */
+.article .lightbox-wrapper .meta,
+.reply-content .lightbox-wrapper .meta {
+  display: none;
+}
+.article a,
+.reply-content a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent-line);
+}
+.article a:hover,
+.reply-content a:hover {
+  color: var(--accent-deep);
+  border-bottom-color: var(--accent);
+}
+.article pre,
+.reply-content pre {
+  overflow-x: auto;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.article code,
+.reply-content code {
+  padding: 1px 5px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.article blockquote,
+.reply-content blockquote {
+  margin: var(--sp-4) 0;
+  padding: 2px 0 2px var(--sp-4);
+  border-left: 3px solid var(--accent-line);
+  color: var(--ink-2);
+}
+
+/* 引用块（各站写法在 parser 里已统一成 .q）：
+   它标出「这段不是我说的」，所以压暗一档、整体往左收，和回复正文分开。
+   长引用默认只露四行 —— 一层楼里半屏都是别人的话，自己的回复就找不着了。 */
+.q {
+  margin: var(--sp-4) 0;
+  padding: 10px var(--sp-4) 10px 12px;
+  border-radius: var(--r-md);
+  /* 用「已读」那一档而不是 surface-2：深色主题里 surface-2 比卡片还亮，
+     引用块会浮起来；整块该是沉下去的位置 */
+  background: var(--read-surface);
+  box-shadow: inset 0 0 0 1px var(--line-soft), inset 3px 0 0 var(--accent-line);
+  color: var(--ink-3);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.q > :first-child,
+.q-b > :first-child {
+  margin-top: 0;
+}
+.q > :last-child,
+.q-b > :last-child {
+  margin-bottom: 0;
+}
+.q-h {
+  margin-bottom: 5px;
+  color: var(--accent-deep);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.q-b > p {
+  margin: 0 0 8px;
+}
+.q-b img {
+  /* 引用里的配图不该把一层楼撑成两屏 */
+  max-height: 260px;
+}
+.q.is-folded .q-b {
+  /* 正好三行（13.5px × 1.7 ≈ 23px），不让第四行露出半个头 */
+  max-height: 70px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 74%, transparent);
+  mask-image: linear-gradient(180deg, #000 74%, transparent);
+}
+.q-more {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-deep);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.q-more:hover {
+  text-decoration: underline;
+}
+/* 引用里再套引用（A 引 B、B 又引 C）时再退一档，别和第一层抢注意力 */
+.q .q {
+  margin: var(--sp-3) 0;
+  padding: 6px 10px;
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--line);
+}
+
+/* 「回复 #N」：Discourse 扁平列表里唯一的层级线索，点一下跳到那一楼 */
+.reply-to {
+  padding: 1px 7px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+.reply-to:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* 跳过去的那一楼闪一下，否则滚完还是不知道落在哪 */
+@keyframes flash-reply {
+  from {
+    background-color: var(--accent-soft);
+    border-color: var(--accent-line);
+  }
+  to {
+    background-color: var(--surface);
+  }
+}
+@keyframes flash-article {
+  from {
+    background-color: var(--accent-soft);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.reply.flash {
+  animation: flash-reply 1.3s ease-out;
+}
+.article.flash {
+  animation: flash-article 1.3s ease-out;
+}
+
+.replies-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-6) 0 var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+.replies-title::after {
+  content: "";
+  order: 1;
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line);
+}
+/* 标题右端的总开关：楼中楼都收着时，一层层点太慢 */
+.replies-fold-all {
+  order: 2;
+  flex: none;
+  padding: 2px 10px;
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--accent-deep);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.replies-fold-all:hover {
+  background: var(--accent-soft);
+  border-style: solid;
+}
+.replies-sub {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-style: normal;
+  font-weight: 500;
+}
+
+/* 每层回复独立成卡片，楼层之间有明显间隔 */
+.reply-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.reply {
+  display: flex;
+  gap: 14px;
+  padding: 14px var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.reply-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+/* 楼中楼：回这层的楼层收在下面，默认收着，点「N 条回复」才展开 */
+.reply-kids {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-left: 16px;
+  /* 用带主色的线而不是 --line：深色主题下 --line 和卡片底几乎同色，缩进看不出来 */
+  border-left: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+/* flex 会盖掉浏览器默认的 [hidden]{display:none}，得自己声明 */
+.reply-kids[hidden] {
+  display: none;
+}
+/* 再往里就不再缩进了：窄窗口里正文会被挤成一条缝，层级靠「回复 #N」也认得出 */
+.reply-kids .reply-kids .reply-kids {
+  padding-left: 0;
+  border-left: 0;
+}
+.reply.is-nested {
+  padding: 11px var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--read-surface);
+}
+.reply.is-nested .reply-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+.reply-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 2px 10px 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+/* 收起态画成虚线抽屉：一眼看出「里面还有东西，能点开」，不是一句统计文字 */
+.reply-fold:not(.is-open) {
+  border-style: dashed;
+  border-color: var(--accent-line);
+  background: transparent;
+  color: var(--accent-deep);
+}
+.reply-fold:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+.reply-fold svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t);
+}
+.reply-fold.is-open svg {
+  transform: rotate(90deg);
+}
+/* 虎扑的「N 条评论」：和折叠按钮同一家族，但换成实心气泡图标，一眼区分
+   「这层楼下面还有讨论」和「这层楼被谁回复了」 */
+.reply-comments {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 2px 10px 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.reply-comments:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+.reply-comments svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.reply-comments.is-open {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+/* 评论区比普通楼中楼再收一档：讨论是「附在这层楼上的」，不该和楼层正文抢注意力 */
+.reply-comment-box {
+  margin-top: 8px;
+  padding-left: 12px;
+  border-left-color: color-mix(in srgb, var(--ink-4) 45%, transparent);
+}
+.reply-comment-box .reply.is-nested {
+  background: color-mix(in srgb, var(--read-surface) 70%, var(--surface));
+}
+.reply-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.reply-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-4);
+  font-size: var(--fs-sm);
+}
+.reply-meta strong {
+  color: var(--ink-2);
+  font-weight: 650;
+}
+.reply-time {
+  color: var(--ink-4);
+}
+/* 赞同数：知乎这类没有楼号、但有口碑信号的站点，赞同数比时间更能说明该看哪条 */
+.reply-votes {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--forum-soft);
+  color: var(--forum);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme='night'] .reply-votes {
+  background: color-mix(in srgb, var(--forum) 20%, transparent);
+  color: color-mix(in srgb, var(--forum) 45%, #ffffff);
+}
+/* 点不开的评论数（知乎回答只有总数）：纯文字，看起来就不像按钮 */
+.reply-comment-count {
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+}
+/* 楼主标记：用当前论坛的签名色，和顶栏、置顶徽标同一套归属感 */
+.reply-op {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--forum-soft);
+  color: var(--forum);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+html[data-theme='night'] .reply-op {
+  background: color-mix(in srgb, var(--forum) 20%, transparent);
+  color: color-mix(in srgb, var(--forum) 40%, #ffffff);
+}
+.reply-floor {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.reply-content {
+  margin-top: var(--sp-2);
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.8;
+  word-break: break-word;
+}
+
+/* 回复页数多的站点（如虎扑）：列表底部显式翻页 */
+.detail-more {
+  margin-top: var(--sp-4);
+}
+
+/* 读到底部不用再滚回顶栏，就地返回列表 */
+.detail-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--sp-7);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line);
+}
+.detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: border-color var(--t), color var(--t), background var(--t);
+}
+.detail-back:hover {
+  border-color: var(--accent-line);
+  background: var(--surface-hover);
+  color: var(--accent-deep);
+}
+
+/* 长文阅读宽度：中文一行 45–50 字最舒服，
+   1280px 全宽时会到 90 字以上，眼睛回行很累。
+   标题、正文、回复、返航按钮统一收在同一列，视觉重心不散。 */
+.detail-head,
+.article,
+.replies-title,
+.reply-list,
+.detail-more,
+.detail-foot {
+  width: 100%;
+  max-width: 780px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+/* --------------------------------------------------------------------------
+   正文视频
+   -------------------------------------------------------------------------- */
+/* 竖屏视频（虎扑不少是手机竖拍）按 100% 宽铺开会有两三屏高，
+   统一用 max-height 卡住；留黑边也比占满一整屏强。 */
+.article .video,
+.reply-content .video {
+  margin: 16px 0;
+  line-height: 0;
+}
+.article video,
+.reply-content video {
+  display: block;
+  width: 100%;
+  /* 竖屏视频按宽度铺满会占两三屏，这里用「高度上限 × 宽高比」倒推宽度：
+     横屏 16:9 算出来比正文列还宽，等于没限制；竖屏 9:16 会收成一根窄柱。 */
+  max-width: calc(68vh * var(--ar, 1.78));
+  max-height: 68vh;
+  margin: 0 auto;
+  border-radius: var(--r-md);
+  background: #000;
+  object-fit: contain;
+}
+/* 第三方播放器换成一条提示 / 一张封面卡：本地不放 iframe，
+   点了交给系统浏览器 */
+.video-embed {
+  margin: 14px 0;
+}
+.video-embed a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--r-pill);
+  color: var(--accent-deep);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.video-embed a:hover {
+  background: var(--accent-soft);
+  border-style: solid;
+}
+.video-link {
+  margin: 14px 0;
+}
+.video-link a {
+  position: relative;
+  display: block;
+  max-width: 520px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: #000;
+  text-decoration: none;
+}
+.video-link img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  border-radius: 0;
+}
+.video-link span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 24px 12px 10px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.74));
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   正文大图
+   -------------------------------------------------------------------------- */
+/* 点正文图片浮起来的看图层。整块遮罩都可以点，Esc 同样退出。
+   不做缩放/拖动：论坛配图多是截图，看全就够，多一套手势反而容易误操作。
+   选择器必须用 id 或独有的类名：Discourse 正文里图片外面就是 <a class="lightbox">，
+   早先这里用 .lightbox 做类名，正文里的配图被套上 position:fixed 全屏遮罩，
+   整个页面只剩一张图、其它内容全被盖住。 */
+#lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(14, 16, 13, 0.92);
+  cursor: zoom-out;
+  animation: lightbox-in 130ms var(--ease);
+}
+#lightbox > img {
+  display: block;
+  max-width: min(94vw, 1800px);
+  max-height: calc(100vh - 56px);
+  width: auto;
+  height: auto;
+  border-radius: var(--r-md);
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  /* 小图按原尺寸显示，不放大到糊 */
+  object-fit: contain;
+}
+.lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f2f1ec;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+.lightbox-close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.lightbox-close:hover {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.18);
+}
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   界面背景面板
+   -------------------------------------------------------------------------- */
+.panel {
+  position: fixed;
+  top: 60px;
+  right: 18px;
+  z-index: 95;
+  width: 302px;
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  animation: pop-in 140ms var(--ease);
+}
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2px 4px 10px;
+}
+.panel-head strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+.panel-head span {
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+}
+.theme-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+/* 主题浮层底部：版本号 + 手动检查更新，不占顶栏位置 */
+.panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 4px 1px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+}
+.panel-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  cursor: pointer;
+  transition: color var(--t);
+}
+.panel-link:hover {
+  color: var(--accent-deep);
+}
+.panel-link:disabled {
+  color: var(--ink-4);
+  cursor: default;
+}
+.theme-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.theme-card:hover {
+  border-color: var(--accent-line);
+  background: var(--surface-2);
+}
+.theme-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.theme-preview {
+  position: relative;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.theme-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 11px;
+}
+.theme-dot {
+  position: absolute;
+  bottom: 7px;
+  left: 7px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.theme-text {
+  min-width: 0;
+}
+.theme-text strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.theme-text small {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+
+/* 回到顶部 */
+.to-top {
+  position: fixed;
+  right: 22px;
+  bottom: 26px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: color var(--t), border-color var(--t), transform var(--t);
+}
+.to-top:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-deep);
+  transform: translateY(-2px);
+}
+.to-top svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* --------------------------------------------------------------------------
+   动效
+   -------------------------------------------------------------------------- */
+@keyframes loading-slide {
+  0% {
+    left: -40%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  #loading::before {
+    left: 0;
+    width: 100%;
+    opacity: 0.5;
+  }
+}

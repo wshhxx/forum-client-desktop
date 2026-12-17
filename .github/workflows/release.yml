@@ -1,0 +1,48 @@
+name: Build & Release
+
+# 推 v* 标签时自动打包 Windows 安装包并挂到对应 Release 上。
+# 用法：改完 package.json 的 version 后
+#   git tag v<version>-<备注>
+#   git push origin main --tags
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 先空跑一次让 electron-builder 把 rcedit 下到缓存，
+      # 否则 predist 的 patch-electron.js 找不到 rcedit 会跳过图标替换。
+      - name: Warm electron-builder cache
+        run: npx electron-builder --win --dir
+        continue-on-error: true
+
+      - name: Build installers
+        run: npm run dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/ForumClient-*-x64.exe
+            dist/ForumClient-*-portable-x64.exe

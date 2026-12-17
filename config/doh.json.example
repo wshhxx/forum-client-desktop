@@ -1,0 +1,14 @@
+{
+  "_说明": "复制本文件为 doh.json 并修改。只有配置了 DoH 的论坛会使用，其他论坛不受影响。改完重启客户端。",
+  "_推荐": [
+    "LINUX DO 开箱即用：内置了能返回 ECH 记录的 DoH 端点，不需要配置本文件",
+    "想换成自己的 DoH：providers 填你的地址，例如 https://xxx.ddd.oaifree.com/query-dns（子域名可以随便换）",
+    "只有能返回 HTTPS(ECH) 记录的 DoH 才能让 LINUX DO 直连，普通 DoH（doh.pub / 阿里）只解决域名解析，SNI 仍会被重置",
+    "如果你本机有代理（Clash / v2ray 等），把 proxy 填成代理地址更省事，例如 http://127.0.0.1:7890",
+    "proxy 只在配置了 DoH 的论坛生效，不会影响其他论坛"
+  ],
+  "providers": [
+    "https://你的私人DoH地址/dns-query"
+  ],
+  "proxy": ""
+}

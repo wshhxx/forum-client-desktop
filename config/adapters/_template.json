@@ -1,0 +1,63 @@
+{
+  "enabled": false,
+  "id": "my-forum",
+  "name": "我的论坛",
+  "color": "#4a7299",
+  "_color": "可选。顶栏色点、大厅卡片和板块高亮用的签名色，建议低饱和。留空时按论坛 id 自动分配。",
+  "desc": "一句话介绍",
+  "_desc": "可选。显示在论坛大厅的卡片上，用于区分各站，留空则只显示域名。",
+  "baseUrl": "https://example.com",
+  "homeUrl": "https://example.com/?tab=all",
+  "userAgent": "",
+  "topicPath": "/t/",
+  "hosts": ["example.com"],
+  "tabs": [
+    { "id": "all", "label": "全部", "url": "https://example.com/?tab=all" },
+    { "id": "hot", "label": "最热", "url": "https://example.com/?tab=hot" }
+  ],
+  "list": {
+    "itemSelector": ".topic-item",
+    "fields": {
+      "title": { "selector": ".title a", "pick": "text" },
+      "url": { "selector": ".title a", "pick": "href", "resolve": true },
+      "avatar": { "selector": "img.avatar", "pick": "src", "resolve": true },
+      "node": { "selector": ".node", "pick": "text" },
+      "author": { "selector": ".author", "pick": "text" },
+      "time": { "selector": ".time", "pick": "text" },
+      "replies": { "selector": ".replies", "pick": "text" }
+    },
+    "next": { "selector": ".next a", "pick": "href", "resolve": true }
+  },
+  "_next_按页码": "若站点没有“下一页”链接、只有页码输入框，改成 {\"current\":{\"selector\":\"input.page_input\",\"pick\":\"value\"},\"max\":{\"selector\":\"input.page_input\",\"pick\":\"max\"},\"template\":\"/list?p={page}\"} 即可。",
+  "_next_页码在路径": "页码在路径里、按钮又没有 href（如虎扑专区 /cavaliers-2）时，用 {\"selector\":\".pager-next[aria-disabled=false]\",\"pageFromPath\":true}。",
+  "_字段取部分文字": "字段想从一段文字里只取一部分，加 \"match\" 正则，如回复数 \"4 / 2752\" 用 {\"selector\":\".datum\",\"pick\":\"text\",\"match\":\"^\\\\s*(\\\\d+)\"}。",
+  "_置顶怎么标": "站点把置顶和普通帖用一条分节行隔开（如 Discuz 的「版块主题」）时，写 \"divider\": {\"selector\":\"#threadlist tbody\",\"match\":\"^版块主题$\"}，分隔行之前的都算置顶；只有图标或文字标记时用 \"pinned\": {\"selector\":\"img[alt*=\\\"置顶\\\"]\"}。",
+  "topic": {
+    "title": { "selector": "h1", "pick": "text" },
+    "node": { "selector": ".node", "pick": "text" },
+    "author": { "selector": ".author", "pick": "text" },
+    "time": { "selector": ".time", "pick": "text" },
+    "content": { "selector": ".content", "pick": "html" },
+    "replyItem": ".reply",
+    "replyFields": {
+      "author": { "selector": ".author", "pick": "text" },
+      "time": { "selector": ".time", "pick": "text" },
+      "floor": { "selector": ".floor", "pick": "text" },
+      "avatar": { "selector": "img.avatar", "pick": "src", "resolve": true },
+      "content": { "selector": ".content", "pick": "html" }
+    }
+  },
+  "auth": {
+    "enabled": false,
+    "loginUrl": "",
+    "_cookiePattern": "哪些 Cookie 名字代表已登录，如 ^ngaPassportUid$",
+    "cookiePattern": "",
+    "_cookieReject": "这些 Cookie 值属于游客，如 ^(?:guest|\\s*$)",
+    "cookieReject": "",
+    "_verify": "登录态以页面为准：抓 verify.url，命中 loggedIn 即已登录，命中 loggedOut 即未登录（正则字符串）",
+    "_statusLoggedOut": "verify.url 是需要登录的接口/页面时，把这项设为 true：返回 401/403 直接判为未登录。",
+    "verify": { "url": "", "loggedIn": "", "loggedOut": "", "statusLoggedOut": false }
+  },
+  "partition": "persist:forum-my-forum",
+  "说明": "复制本文件，把 enabled 改为 true，按目标论坛的 HTML 修改选择器后重启客户端。pick 支持 text/html/属性名；resolve 表示把相对地址补全为完整 URL。工具栏“+”按钮会打开放置副本的用户目录。"
+}
