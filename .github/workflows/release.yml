@@ -27,14 +27,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # 先空跑一次让 electron-builder 把 rcedit 下到缓存，
+      # 有时代理/缓存会让 npm ci 跳过 electron 的 postinstall，导致 patch-electron.js
+      # 找不到 node_modules/electron/dist/electron.exe 而跳过换图标；这里补一次（已存在则是空操作）。
+      - name: Ensure Electron binary
+        run: node node_modules/electron/install.js
+
+      # 先空跑一次让 electron-builder 把 winCodeSign（含 rcedit）下到缓存，
       # 否则 predist 的 patch-electron.js 找不到 rcedit 会跳过图标替换。
+      # --publish never：tag 构建时 electron-builder 默认会自己发 Release（需要 GH_TOKEN），关掉。
       - name: Warm electron-builder cache
-        run: npx electron-builder --win --dir
+        run: npx electron-builder --win --dir --publish never
         continue-on-error: true
 
       - name: Build installers
-        run: npm run dist
+        run: npm run dist -- --publish never
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
