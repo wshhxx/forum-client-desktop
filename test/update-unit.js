@@ -93,6 +93,24 @@ ok('候选资产兜底跳过 portable', (() => {
   return hit && hit.name === 'ForumClient-setup-x64.exe';
 })());
 
+// --- 备用通道：releases/latest 的 302 跳转 ---
+const redirect = updater.parseLatestRedirect(
+  'https://github.com/wshhxx/forum-client-desktop/releases/tag/v1.3.0-auto-update',
+  'wshhxx/forum-client-desktop'
+);
+ok('302 跳转解析出版本', redirect && redirect.version === '1.3.0');
+ok(
+  '按 CI 命名拼出安装包地址',
+  redirect &&
+    redirect.url ===
+      'https://github.com/wshhxx/forum-client-desktop/releases/download/v1.3.0-auto-update/ForumClient-1.3.0-x64.exe' &&
+    redirect.assetName === 'ForumClient-1.3.0-x64.exe'
+);
+ok('跳转结果标为 github 来源', redirect && redirect.source === 'github' && redirect.feed === 'github:wshhxx/forum-client-desktop');
+ok('跳转没有 tag 返回 null', updater.parseLatestRedirect('https://github.com/wshhxx/forum-client-desktop/releases', 'wshhxx/forum-client-desktop') === null);
+ok('跳转 tag 无版本号返回 null', updater.parseLatestRedirect('https://github.com/a/b/releases/tag/nightly', 'a/b') === null);
+ok('跳转地址为空不炸', updater.parseLatestRedirect(null, 'a/b') === null);
+
 // --- check()：挑最高版本、且必须高于当前版本 ---
 (async () => {
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-update2-'));
@@ -106,6 +124,18 @@ ok('候选资产兜底跳过 portable', (() => {
   ok('认得出有更新', info.hasUpdate === true);
   ok('给出本地文件', /ForumClient-1\.1\.26-x64\.exe$/.test(info.file));
   ok('目录源标记 source=dir', info.source === 'dir' && info.htmlUrl === '' && info.url === '');
+  ok('只查目录源时没碰远端', info.remoteTried === false && info.remoteOk === false);
+
+  // 远端源失败时 remoteTried 为真、remoteOk 为假（主进程据此退避重试）
+  const localServer = require('http').createServer((req, res) => {
+    res.writeHead(500, { 'Content-Type': 'text/plain' });
+    res.end('boom');
+  });
+  await new Promise((resolve) => localServer.listen(0, '127.0.0.1', resolve));
+  const deadFeed = `http://127.0.0.1:${localServer.address().port}`;
+  const failed = await updater.check({ current: '1.1.24', feed: deadFeed });
+  ok('远端源 500 时 remoteTried=true / remoteOk=false', failed.remoteTried === true && failed.remoteOk === false && failed.hasUpdate === false);
+  localServer.close();
 
   const same = await updater.check({ current: '1.1.26', feed: dir2, minSize: 100 });
   ok('同版本不算更新', same.hasUpdate === false);

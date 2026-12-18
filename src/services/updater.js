@@ -259,22 +259,119 @@ async function checkHttp(feed) {
   };
 }
 
+// 备用通道：api.github.com 被限流（403/429）或所在网络访问不到时，
+// 直接请求 github.com/<repo>/releases/latest，从 302 跳转地址里拿 tag。
+// Release 资产按 CI 的固定命名拼出来（ForumClient-x.y.z-x64.exe）。
+function parseLatestRedirect(location, repo) {
+  const name = String(repo || DEFAULT_REPO);
+  const m = String(location == null ? '' : location).match(/\/releases\/tag\/([^/?#]+)/i);
+  if (!m) return null;
+  let tag = m[1];
+  try {
+    tag = decodeURIComponent(tag);
+  } catch (_) {
+    // 保持原样
+  }
+  const version = cleanTag(tag);
+  if (!version) return null;
+  const assetName = `ForumClient-${version}-x64.exe`;
+  return {
+    version,
+    file: '',
+    url: `https://github.com/${name}/releases/download/${encodeURIComponent(tag)}/${assetName}`,
+    assetName,
+    size: 0,
+    notes: '',
+    htmlUrl: `https://github.com/${name}/releases/tag/${encodeURIComponent(tag)}`,
+    source: 'github',
+    feed: `github:${name}`
+  };
+}
+
+function checkGitHubHtml(repo, options = {}) {
+  const name = String(repo || DEFAULT_REPO);
+  if (typeof net === 'undefined' || !net || typeof net.request !== 'function') return Promise.resolve(null);
+  const timeout = Number(options.timeout) || 8000;
+  return new Promise((resolve) => {
+    let settled = false;
+    let req;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    try {
+      req = net.request({ url: `https://github.com/${name}/releases/latest`, redirect: 'manual' });
+    } catch (_) {
+      resolve(null);
+      return;
+    }
+    try {
+      req.setHeader('User-Agent', UA);
+      req.setHeader('Accept', 'text/html');
+    } catch (_) {
+      // 忽略
+    }
+    const timer = setTimeout(() => {
+      try {
+        req.abort();
+      } catch (_) {
+        // 已经结束
+      }
+      done(null);
+    }, timeout);
+    req.on('redirect', (_statusCode, _method, redirectUrl) => {
+      try {
+        req.abort();
+      } catch (_) {
+        // 已经结束
+      }
+      done(parseLatestRedirect(redirectUrl, name));
+    });
+    req.on('response', (res) => {
+      // 没发生跳转（例如被带到登录页/错误页）就不算数
+      res.on('data', () => {});
+      res.on('end', () => done(null));
+      res.on('error', () => done(null));
+    });
+    req.on('error', () => done(null));
+    req.end();
+  });
+}
+
 // GitHub Releases 最新版：别人从 GitHub 下载安装后也能在应用里看到更新。
 async function checkGitHub(repo, options = {}) {
   const name = String(repo || DEFAULT_REPO);
   if (typeof net === 'undefined' || !net || typeof net.request !== 'function') return null;
   const now = Date.now();
-  if (githubCache.key === name && now - githubCache.at < GITHUB_TTL) return githubCache.value;
+  if (!options.force && githubCache.key === name && now - githubCache.at < GITHUB_TTL) {
+    return githubCache.value;
+  }
   const base = String(options.apiBase || GITHUB_API).replace(/\/+$/, '');
   const url = `${base}/repos/${name}/releases/latest`;
-  const res = await httpGet(url, Number(options.timeout) || 6000, {
-    Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28'
-  });
-  if (res.status !== 200) return null;
-  const parsed = parseRelease(res.body.toString('utf8'));
+  let parsed = null;
+  try {
+    const res = await httpGet(url, Number(options.timeout) || 8000, {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Cache-Control': 'no-cache'
+    });
+    if (res.status === 200) parsed = parseRelease(res.body.toString('utf8'));
+  } catch (_) {
+    parsed = null;
+  }
+  // 正式环境（没指定 apiBase）下 API 拿不到结果时改走 302 跳转通道
+  if (!parsed && options.htmlFallback !== false && !options.apiBase) {
+    try {
+      parsed = await checkGitHubHtml(name, options);
+    } catch (_) {
+      parsed = null;
+    }
+  }
   if (parsed) parsed.feed = `github:${name}`;
-  githubCache = { key: name, at: now, value: parsed };
+  // 只缓存成功的结果；失败不缓存，留给下一次重试
+  if (parsed) githubCache = { key: name, at: now, value: parsed };
   return parsed;
 }
 
@@ -304,18 +401,35 @@ async function check(options = {}) {
   }
 
   const found = [];
+  // 远端源（http 更新源 / GitHub）这次是否尝试过、是否连上：
+  // 主进程据此决定「没连上就退避重试」，本地目录源不受影响
+  let remoteTried = false;
+  let remoteOk = false;
   for (const feed of feeds) {
     if (/^https?:/i.test(feed)) {
+      remoteTried = true;
       try {
         const remote = await checkHttp(feed);
-        if (remote) found.push(remote);
+        if (remote) {
+          remoteOk = true;
+          found.push(remote);
+        }
       } catch (_) {
         // 单个源失败不影响其它源
       }
     } else if (/^github:/i.test(feed)) {
+      remoteTried = true;
       try {
-        const remote = await checkGitHub(feed.slice(7), { apiBase: options.apiBase, timeout: options.timeout });
-        if (remote) found.push(remote);
+        const remote = await checkGitHub(feed.slice(7), {
+          apiBase: options.apiBase,
+          timeout: options.timeout,
+          force: Boolean(options.force),
+          htmlFallback: options.htmlFallback
+        });
+        if (remote) {
+          remoteOk = true;
+          found.push(remote);
+        }
       } catch (_) {
         // GitHub 不通（被墙/限流）时静默跳过，本地目录源照常工作
       }
@@ -350,6 +464,8 @@ async function check(options = {}) {
     source: best ? best.source || '' : '',
     assetName: best ? best.assetName || '' : '',
     htmlUrl: best ? best.htmlUrl || '' : '',
+    remoteTried,
+    remoteOk,
     dir
   };
 }
@@ -428,7 +544,9 @@ module.exports = {
   cleanTag,
   pickReleaseAsset,
   parseRelease,
+  parseLatestRedirect,
   checkGitHub,
+  checkGitHubHtml,
   scanDir,
   check,
   prepare,

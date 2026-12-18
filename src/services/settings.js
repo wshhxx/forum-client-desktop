@@ -7,6 +7,7 @@
 //   · closeToTray —— 点窗口关闭按钮时隐藏到托盘而不是退出（默认开）
 //   · readWidth —— 帖子详情正文栏宽度比例（%，60–140，默认 100）
 //   · readFont —— 帖子详情正文字号比例（%，85–130，默认 100）
+//   · autoCheckUpdate —— 启动后是否在后台自动检查更新（默认开）
 // 与 window-state.json / auth.json 一样放在 userData 根目录，升级不丢。
 const fs = require('fs');
 const os = require('os');
@@ -17,7 +18,8 @@ const DEFAULTS = {
   hiddenForums: [],
   closeToTray: true,
   readWidth: 100,
-  readFont: 100
+  readFont: 100,
+  autoCheckUpdate: true
 };
 
 function clampNumber(value, fallback, min, max) {
@@ -53,7 +55,8 @@ function normalize(raw) {
     hiddenForums: hidden,
     closeToTray: data.closeToTray !== false,
     readWidth: clampNumber(data.readWidth, DEFAULTS.readWidth, 60, 140),
-    readFont: clampNumber(data.readFont, DEFAULTS.readFont, 85, 130)
+    readFont: clampNumber(data.readFont, DEFAULTS.readFont, 85, 130),
+    autoCheckUpdate: data.autoCheckUpdate !== false
   };
 }
 

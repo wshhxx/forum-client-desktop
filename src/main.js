@@ -968,13 +968,92 @@ async function adapterEntry(adapter) {
 
 // 更新检查去重：启动定时器、界面初始化、点击安装共用同一次请求
 let updateCheckPromise = null;
-function checkUpdates() {
+function checkUpdates(force) {
   if (!updateCheckPromise) {
-    updateCheckPromise = updater.check().finally(() => {
-      updateCheckPromise = null;
+    const run = updater.check(force ? { force: true } : {}).finally(() => {
+      if (updateCheckPromise === run) updateCheckPromise = null;
     });
+    updateCheckPromise = run;
   }
   return updateCheckPromise;
+}
+
+// 自动检查更新：全部在窗口显示之后于后台进行（异步网络请求），不阻塞首屏。
+// 启动后先等 1.5 秒让界面渲染完再查；GitHub 没连上（超时 / 限流 / 被挡）时退避重试，
+// 最多 3 次；之后每 30 分钟复查；从托盘/后台切回窗口时也会顺手复查（10 分钟节流）。
+// 设置 → 更新 里可以整个关掉。
+const UPDATE_FIRST_DELAY = 1500;
+const UPDATE_RETRY_MS = 30 * 1000;
+const UPDATE_INTERVAL_MS = 30 * 60 * 1000;
+const UPDATE_REFRESH_MS = 10 * 60 * 1000;
+const UPDATE_MAX_RETRIES = 3;
+let updateAutoTimer = null;
+let updateRetries = 0;
+let lastAutoCheckAt = 0;
+
+function autoUpdateEnabled() {
+  try {
+    return settings.getAll().autoCheckUpdate !== false;
+  } catch (_) {
+    return true;
+  }
+}
+
+function pushUpdateFound(info) {
+  if (!info || !info.hasUpdate) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('forum:update-found', info);
+  }
+}
+
+function cancelAutoUpdate() {
+  if (updateAutoTimer) {
+    clearTimeout(updateAutoTimer);
+    updateAutoTimer = null;
+  }
+}
+
+function scheduleAutoUpdate(delay) {
+  cancelAutoUpdate();
+  if (!autoUpdateEnabled()) return;
+  updateAutoTimer = setTimeout(() => {
+    updateAutoTimer = null;
+    runAutoUpdateCheck();
+  }, delay);
+}
+
+function runAutoUpdateCheck() {
+  if (!autoUpdateEnabled()) return Promise.resolve(null);
+  cancelAutoUpdate();
+  lastAutoCheckAt = Date.now();
+  return checkUpdates()
+    .then((info) => {
+      if (info && info.hasUpdate) {
+        updateRetries = 0;
+        pushUpdateFound(info);
+        scheduleAutoUpdate(UPDATE_INTERVAL_MS);
+        return info;
+      }
+      // 远端源这次没连上就退避重试；查通了（哪怕暂无新版）就按常规间隔复查
+      if (info && info.remoteTried && !info.remoteOk && updateRetries < UPDATE_MAX_RETRIES) {
+        updateRetries += 1;
+        scheduleAutoUpdate(UPDATE_RETRY_MS * updateRetries);
+      } else {
+        updateRetries = 0;
+        scheduleAutoUpdate(UPDATE_INTERVAL_MS);
+      }
+      return info;
+    })
+    .catch(() => {
+      if (updateRetries < UPDATE_MAX_RETRIES) {
+        updateRetries += 1;
+        scheduleAutoUpdate(UPDATE_RETRY_MS * updateRetries);
+      } else {
+        updateRetries = 0;
+        scheduleAutoUpdate(UPDATE_INTERVAL_MS);
+      }
+      return null;
+    });
 }
 
 function registerIpc() {
@@ -1094,6 +1173,7 @@ function registerIpc() {
       closeToTray: state.closeToTray,
       readWidth: state.readWidth,
       readFont: state.readFont,
+      autoCheckUpdate: state.autoCheckUpdate,
       hidden: hiddenAdapters(),
       builtins: builtinAdapters()
     };
@@ -1104,13 +1184,19 @@ function registerIpc() {
   // 运行时可改的设置项
   ipcMain.handle('forum:set-setting', async (_event, payload) => {
     const key = payload && payload.key;
-    const allowed = ['linuxdoBuiltinProxy', 'closeToTray', 'readWidth', 'readFont'];
+    const allowed = ['linuxdoBuiltinProxy', 'closeToTray', 'readWidth', 'readFont', 'autoCheckUpdate'];
     if (!allowed.includes(key)) throw new Error('不支持的设置项');
     let value = payload.value;
-    if (key === 'linuxdoBuiltinProxy' || key === 'closeToTray') value = Boolean(value);
+    if (key === 'linuxdoBuiltinProxy' || key === 'closeToTray' || key === 'autoCheckUpdate') value = Boolean(value);
     else if (key === 'readWidth') value = settings.clampNumber(value, 100, 60, 140);
     else if (key === 'readFont') value = settings.clampNumber(value, 100, 85, 130);
     settings.set(key, value);
+
+    // 自动检查开关：关掉时取消待执行的检查，重新打开时稍后立刻查一次
+    if (key === 'autoCheckUpdate') {
+      if (value) scheduleAutoUpdate(800);
+      else cancelAutoUpdate();
+    }
 
     // 只有 linux.do 代理开关需要重载适配器与安全 DNS；其余设置直接落盘返回
     if (key !== 'linuxdoBuiltinProxy') return settingsPayload();
@@ -1227,7 +1313,7 @@ function registerIpc() {
   // 多个调用点（启动定时器 / 界面初始化 / 点击安装）共用一次请求，避免重复打 GitHub API。
   ipcMain.handle('forum:version', () => app.getVersion());
 
-  ipcMain.handle('forum:update-check', async () => checkUpdates());
+  ipcMain.handle('forum:update-check', async () => checkUpdates(true));
 
   ipcMain.handle('forum:update-install', async (event) => {
     const info = await checkUpdates();
@@ -1320,6 +1406,12 @@ function createWindow() {
 
   mainWindow.on('resize', scheduleSaveBounds);
   mainWindow.on('move', scheduleSaveBounds);
+  // 从托盘/后台切回窗口时顺手复查一次更新（10 分钟节流，且隔 1.5 秒再查，不挡窗口）
+  mainWindow.on('focus', () => {
+    if (!autoUpdateEnabled()) return;
+    if (lastAutoCheckAt && Date.now() - lastAutoCheckAt < UPDATE_REFRESH_MS) return;
+    scheduleAutoUpdate(UPDATE_FIRST_DELAY);
+  });
   // 关闭按钮：默认隐藏到托盘（相当于最小化），设置里关掉后才是直接退出。
   // 真正退出（托盘菜单 / 更新安装）会先把 isQuitting 置位，让 close 直接放行。
   mainWindow.on('close', (event) => {
@@ -1455,18 +1547,10 @@ async function primeAuthFromCookies() {
       warmChromiumSites();
     }, 1200);
 
-    // 启动 5 秒后瞄一眼更新源（本地目录 + GitHub Releases）：
-    // 有新版就推到界面（顶栏胶囊 + 大厅横幅），没就静悄悄什么都不做
-    setTimeout(() => {
-      checkUpdates()
-        .then((info) => {
-          if (!info.hasUpdate) return;
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('forum:update-found', info);
-          }
-        })
-        .catch(() => {});
-    }, 5000);
+    // 窗口出来后在后台静默查更新（本地目录 + GitHub Releases）：
+    // 先等首屏渲染完（1.5s），有新版就推到界面（顶栏胶囊 + 大厅横幅），没有就什么都不做；
+    // 查不到会退避重试、之后定期复查，见 runAutoUpdateCheck。
+    scheduleAutoUpdate(UPDATE_FIRST_DELAY);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

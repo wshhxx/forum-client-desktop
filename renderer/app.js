@@ -77,6 +77,10 @@ const ui = {
   settingsClose: $('settingsClose'),
   setLinuxdoProxy: $('setLinuxdoProxy'),
   setCloseToTray: $('setCloseToTray'),
+  setAutoUpdate: $('setAutoUpdate'),
+  setCheckUpdate: $('setCheckUpdate'),
+  setUpdateHint: $('setUpdateHint'),
+  setAppVer: $('setAppVer'),
   setBuiltinHint: $('setBuiltinHint'),
   setHiddenList: $('setHiddenList'),
   setStatus: $('setStatus'),
@@ -103,6 +107,7 @@ let appSettings = {
   closeToTray: true,
   readWidth: 100,
   readFont: 100,
+  autoCheckUpdate: true,
   hidden: [],
   builtins: []
 };
@@ -1059,6 +1064,7 @@ let hallFocus = -1;
 let pendingUpdate = null;
 let updateInstalling = false;
 let updateError = '';
+let currentVersion = '';
 let dismissedUpdate = (() => {
   try {
     return localStorage.getItem('forum-client:update-dismissed') || '';
@@ -1371,6 +1377,19 @@ function applySettingsUI() {
     ? '当前：关闭窗口最小化到托盘（点击关闭此功能）'
     : '当前：关闭窗口直接退出（点击开启）';
 
+  const autoOn = appSettings.autoCheckUpdate !== false;
+  if (ui.setAutoUpdate) {
+    ui.setAutoUpdate.setAttribute('aria-checked', String(autoOn));
+    ui.setAutoUpdate.classList.toggle('on', autoOn);
+    ui.setAutoUpdate.title = autoOn ? '当前：启动时自动检查更新（点击关闭）' : '当前：不自动检查更新（点击开启）';
+  }
+  if (ui.setAppVer) ui.setAppVer.textContent = currentVersion ? `v${currentVersion}` : '';
+  if (ui.setUpdateHint) {
+    ui.setUpdateHint.textContent = currentVersion
+      ? `当前版本 ${currentVersion}。手动查询一次更新源；如果 GitHub 暂时连不上，会自动换一条通道再试。`
+      : '手动查询一次更新源；如果 GitHub 暂时连不上，会自动换一条通道再试。';
+  }
+
   const width = Number.isFinite(Number(appSettings.readWidth)) ? Number(appSettings.readWidth) : 100;
   const font = Number.isFinite(Number(appSettings.readFont)) ? Number(appSettings.readFont) : 100;
   ui.setReadWidth.value = String(width);
@@ -1443,6 +1462,26 @@ async function toggleCloseToTray() {
     ui.setStatus.className = 'add-status err';
   } finally {
     ui.setCloseToTray.disabled = false;
+  }
+}
+
+async function toggleAutoCheckUpdate() {
+  const next = appSettings.autoCheckUpdate === false;
+  ui.setAutoUpdate.disabled = true;
+  ui.setStatus.textContent = '';
+  ui.setStatus.className = 'add-status';
+  try {
+    const data = await window.forumApi.setSetting('autoCheckUpdate', next);
+    if (data && typeof data === 'object') appSettings = data;
+    applySettingsUI();
+    ui.setStatus.textContent = next
+      ? '已开启：打开软件后会在后台自动检查更新。'
+      : '已关闭自动检查：仍可在「设置 → 更新」或主题面板里手动点「检查更新」。';
+  } catch (error) {
+    ui.setStatus.textContent = friendlyError(error);
+    ui.setStatus.className = 'add-status err';
+  } finally {
+    ui.setAutoUpdate.disabled = false;
   }
 }
 
@@ -3050,6 +3089,8 @@ function bindEvents() {
   });
   ui.setLinuxdoProxy.addEventListener('click', toggleLinuxdoProxy);
   ui.setCloseToTray.addEventListener('click', toggleCloseToTray);
+  ui.setAutoUpdate.addEventListener('click', toggleAutoCheckUpdate);
+  ui.setCheckUpdate.addEventListener('click', () => runUpdateCheck(ui.setCheckUpdate, ui.setUpdateHint));
   ui.setReadWidth.addEventListener('input', () => previewReading('readWidth', ui.setReadWidth.value));
   ui.setReadWidth.addEventListener('change', () => saveReading('readWidth', ui.setReadWidth.value));
   ui.setReadFont.addEventListener('input', () => previewReading('readFont', ui.setReadFont.value));
@@ -3819,24 +3860,64 @@ async function installPendingUpdate() {
   }
 }
 
+function showUpdateInfo(info) {
+  if (!info || !info.hasUpdate) return;
+  if (!pendingUpdate || info.latest !== pendingUpdate.latest) updateError = '';
+  pendingUpdate = info;
+  ui.updateText.textContent = `更新 ${info.latest}`;
+  ui.updateChip.title = `发现新版本 ${info.latest}（当前 ${info.current}），点击安装`;
+  ui.updateChip.classList.remove('hidden');
+  if (inHall) renderHall();
+}
+
+// 手动检查更新：主题面板底部按钮与「设置 → 更新」按钮共用
+async function runUpdateCheck(button, statusEl) {
+  if (!button || button.disabled || typeof window.forumApi.checkUpdate !== 'function') return;
+  const label = button.dataset.checkLabel || button.textContent;
+  button.dataset.checkLabel = label;
+  button.disabled = true;
+  button.textContent = '检查中…';
+  if (statusEl) {
+    statusEl.textContent = '正在查询更新源…';
+    statusEl.className = 'add-status';
+  }
+  try {
+    const info = await window.forumApi.checkUpdate();
+    if (info && info.hasUpdate) {
+      showUpdateInfo(info);
+      button.textContent = `发现 ${info.latest}`;
+      if (statusEl) {
+        statusEl.textContent = `发现新版本 v${info.latest}，可在大厅顶部横幅或顶栏胶囊里点击更新。`;
+        statusEl.className = 'add-status';
+      }
+    } else {
+      button.textContent = '已是最新';
+      if (statusEl) {
+        statusEl.textContent = `当前已是最新版本${currentVersion ? `（${currentVersion}）` : ''}。`;
+        statusEl.className = 'add-status';
+      }
+    }
+  } catch (_) {
+    button.textContent = '检查失败';
+    if (statusEl) {
+      statusEl.textContent = '检查失败：暂时连不上更新源，请稍后再试。';
+      statusEl.className = 'add-status err';
+    }
+  }
+  setTimeout(() => {
+    button.textContent = button.dataset.checkLabel || label;
+    button.disabled = false;
+  }, 2400);
+}
+
 function setupUpdater() {
   const chip = ui.updateChip;
   if (!chip || !window.forumApi || typeof window.forumApi.checkUpdate !== 'function') return;
 
-  const show = (info) => {
-    if (!info || !info.hasUpdate) return;
-    if (!pendingUpdate || info.latest !== pendingUpdate.latest) updateError = '';
-    pendingUpdate = info;
-    ui.updateText.textContent = `更新 ${info.latest}`;
-    chip.title = `发现新版本 ${info.latest}（当前 ${info.current}），点击安装`;
-    chip.classList.remove('hidden');
-    if (inHall) renderHall();
-  };
-
   chip.addEventListener('click', installPendingUpdate);
 
-  window.forumApi.onUpdateFound(show);
-  window.forumApi.checkUpdate().then(show).catch(() => {});
+  window.forumApi.onUpdateFound(showUpdateInfo);
+  window.forumApi.checkUpdate().then(showUpdateInfo).catch(() => {});
 
   // 下载进度：把顶栏胶囊和大厅横幅按钮的文案一起更新
   if (typeof window.forumApi.onUpdateProgress === 'function') {
@@ -3855,33 +3936,18 @@ function setupUpdater() {
     window.forumApi
       .version()
       .then((ver) => {
-        if (ver) ui.appVersion.textContent = `版本 ${ver}`;
+        if (!ver) return;
+        // 开发模式下 Electron 的 app.getVersion() 偶尔带尾部 \0，顺手清掉
+        currentVersion = String(ver).replace(/\u0000+/g, '').trim();
+        if (!currentVersion) return;
+        ui.appVersion.textContent = `版本 ${currentVersion}`;
+        if (ui.settingsModal && !ui.settingsModal.classList.contains('hidden')) applySettingsUI();
       })
       .catch(() => {});
   }
 
   if (ui.checkUpdateBtn) {
-    ui.checkUpdateBtn.addEventListener('click', async () => {
-      if (ui.checkUpdateBtn.disabled) return;
-      const label = ui.checkUpdateBtn.textContent;
-      ui.checkUpdateBtn.disabled = true;
-      ui.checkUpdateBtn.textContent = '检查中…';
-      try {
-        const info = await window.forumApi.checkUpdate();
-        if (info && info.hasUpdate) {
-          show(info);
-          ui.checkUpdateBtn.textContent = `发现 ${info.latest}`;
-        } else {
-          ui.checkUpdateBtn.textContent = '已是最新';
-        }
-      } catch (_) {
-        ui.checkUpdateBtn.textContent = '检查失败';
-      }
-      setTimeout(() => {
-        ui.checkUpdateBtn.textContent = label;
-        ui.checkUpdateBtn.disabled = false;
-      }, 2400);
-    });
+    ui.checkUpdateBtn.addEventListener('click', () => runUpdateCheck(ui.checkUpdateBtn, null));
   }
 }
 

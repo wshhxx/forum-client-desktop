@@ -307,6 +307,16 @@ const checks = {
   '关闭窗口最小化到托盘': /function createTray/.test(main) && /mainWindow\.hide\(\)/.test(main) &&
     /closeToTray/.test(main) && /id="setCloseToTray"/.test(read('renderer/index.html')) && /closeToTray/.test(read('src/services/settings.js')),
   '阅读页面比例可调': /--read-ratio/.test(css) && /--read-font-scale/.test(css) &&
-    /function applyReadingPrefs/.test(app) && /id="setReadWidth"/.test(read('renderer/index.html')) && /readWidth/.test(read('src/services/settings.js'))
+    /function applyReadingPrefs/.test(app) && /id="setReadWidth"/.test(read('renderer/index.html')) && /readWidth/.test(read('src/services/settings.js')),
+  // 本轮：自动更新更可靠（启动即查、失败重试、周期复查、设置里可关/手动查、GitHub 备用通道）
+  '启动即查更新并可重试复查': /function scheduleAutoUpdate/.test(main) && /function runAutoUpdateCheck/.test(main) &&
+    /UPDATE_MAX_RETRIES/.test(main) && /remoteTried/.test(main) && /autoUpdateEnabled/.test(main),
+  '设置里可开关并手动检查更新': /id="setAutoUpdate"/.test(read('renderer/index.html')) && /id="setCheckUpdate"/.test(read('renderer/index.html')) &&
+    /function toggleAutoCheckUpdate/.test(app) && /function runUpdateCheck/.test(app) && /function showUpdateInfo/.test(app) &&
+    /autoCheckUpdate/.test(read('src/services/settings.js')) && /autoCheckUpdate/.test(main),
+  'GitHub 备用通道（302 跳转）': /function parseLatestRedirect/.test(read('src/services/updater.js')) &&
+    /function checkGitHubHtml/.test(read('src/services/updater.js')) && /redirect: 'manual'/.test(read('src/services/updater.js')) &&
+    /parseLatestRedirect/.test(read('src/services/updater.js')),
+  '设置更新分组样式': /\.set-ver \{/.test(css)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

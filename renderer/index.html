@@ -271,6 +271,25 @@
           </div>
         </div>
         <div class="set-group">
+          <div class="set-group-title">更新</div>
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-name">启动时自动检查更新<span id="setAppVer" class="set-ver"></span></div>
+              <div class="set-desc">打开软件后在后台静默查询 GitHub Releases，发现新版本会在顶栏和大厅主页顶部提示。窗口会先显示出来再查，不拖慢打开速度。</div>
+            </div>
+            <button id="setAutoUpdate" class="switch" type="button" role="switch" aria-checked="true" aria-label="启动时自动检查更新">
+              <span class="switch-knob"></span>
+            </button>
+          </div>
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-name">立即检查</div>
+              <div class="set-desc" id="setUpdateHint">手动查询一次更新源。如果 GitHub 暂时连不上，会自动换一条通道再试。</div>
+            </div>
+            <button id="setCheckUpdate" class="add-btn" type="button">检查更新</button>
+          </div>
+        </div>
+        <div class="set-group">
           <div class="set-group-title">内置论坛</div>
           <p id="setBuiltinHint" class="set-hint"></p>
           <div id="setHiddenList" class="set-hidden-list"></div>

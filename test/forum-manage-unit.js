@@ -39,6 +39,7 @@ function ok(name, cond, extra) {
   ok('默认没有被隐藏的论坛', Array.isArray(initial.hiddenForums) && initial.hiddenForums.length === 0);
   ok('默认关闭窗口最小化到托盘', initial.closeToTray === true);
   ok('默认阅读宽度与字号比例都是 100', initial.readWidth === 100 && initial.readFont === 100);
+  ok('默认开启启动时自动检查更新', initial.autoCheckUpdate === true);
 
   settings.set('readWidth', 999);
   ok('阅读宽度上限夹到 140', settings.getAll().readWidth === 140);
@@ -53,6 +54,10 @@ function ok(name, cond, extra) {
   settings.set('closeToTray', false);
   ok('关闭最小化到托盘开关可保存', settings.getAll().closeToTray === false);
   settings.set('closeToTray', true);
+  settings.set('autoCheckUpdate', false);
+  ok('关闭自动检查更新开关可保存', settings.getAll().autoCheckUpdate === false);
+  settings.set('autoCheckUpdate', true);
+  ok('重新开启自动检查更新', settings.getAll().autoCheckUpdate === true);
 
   settings.set('linuxdoBuiltinProxy', false);
   ok('关闭开关后读回 false', settings.getAll().linuxdoBuiltinProxy === false);

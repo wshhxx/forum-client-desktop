@@ -287,6 +287,7 @@ const mock = `
         closeToTray: true,
         readWidth: Number(q.get('read')) || 100,
         readFont: Number(q.get('font')) || 100,
+        autoCheckUpdate: true,
         hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
         builtins: builtinList
       };
@@ -296,6 +297,7 @@ const mock = `
       closeToTray: key === 'closeToTray' ? Boolean(value) : true,
       readWidth: key === 'readWidth' ? Number(value) : 100,
       readFont: key === 'readFont' ? Number(value) : 100,
+      autoCheckUpdate: key === 'autoCheckUpdate' ? Boolean(value) : true,
       hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
       builtins: builtinList
     }),
@@ -410,20 +412,20 @@ const mock = `
     setTheme: () => {},
     onAuthChanged: () => {},
     // 自动更新：带 ?updater=1 才模拟「有新版本」，免得每张预览图都挂着胶囊
-    version: async () => '1.1.24',
+    version: async () => '1.1.33',
     checkUpdate: async () =>
       new URLSearchParams(location.search).get('updater') === '1'
         ? {
-            current: '1.1.24',
-            latest: '1.1.25',
+            current: '1.1.33',
+            latest: '1.1.34',
             hasUpdate: true,
             size: 104993623,
             source: 'github',
-            notes: '论坛内板块可手动显示/隐藏、排序与添加；自动更新接入 GitHub Releases；点关闭最小化到托盘。',
+            notes: '启动后自动检查更新并支持失败重试；设置里可以开关自动检查或手动检查更新。',
             dir: 'C:/Users/demo/AppData/Roaming/forum-client/updates'
           }
-        : { current: '1.1.24', latest: '1.1.24', hasUpdate: false },
-    installUpdate: async () => ({ ok: true, version: '1.1.25' }),
+        : { current: '1.1.33', latest: '1.1.33', hasUpdate: false },
+    installUpdate: async () => ({ ok: true, version: '1.1.34' }),
     onUpdateFound: () => {},
     onUpdateProgress: () => {}
   };
