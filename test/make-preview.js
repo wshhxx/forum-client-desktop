@@ -13,6 +13,8 @@ const mock = `
 (function () {
   // 原样带上 authOnly / action 等字段，预览才和真实适配器一致
   const tabs = (list) => list.map((x) => Object.assign({}, x));
+  // 预览用的自定义站点图标（真实环境是抓取站点图标后转成的 data URL）
+  const siteIcon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0Ij48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNCIgZmlsbD0iIzNiODJmNiIvPjxwYXRoIGQ9Ik0xNyA0MmM0LTE1IDEwLTIyIDE1LTIyczExIDcgMTUgMjIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48Y2lyY2xlIGN4PSIzMiIgY3k9IjI0IiByPSI0LjUiIGZpbGw9IiNmZmYiLz48L3N2Zz4=';
   const forums = [
     {
       id: 'v2ex', name: 'V2EX', color: '#4a7299', desc: '创意工作者的社区', logo: '../renderer/logos/v2ex.png', homeUrl: 'https://global.v2ex.co/recent?p=1',
@@ -93,7 +95,7 @@ const mock = `
       ])
     },
     {
-      id: 'custom-forum-example-org', name: '示例社区', color: '#6b7f8c', desc: '自定义添加的 Discourse 社区', logo: '', homeUrl: 'https://forum.example.org/latest',
+      id: 'custom-forum-example-org', name: '示例社区', color: '#2f6fed', desc: '自定义添加的 Discourse 社区', logo: siteIcon, homeUrl: 'https://forum.example.org/latest',
       authEnabled: true, loggedIn: false, custom: true,
       tabs: tabs([
         { id: 'latest', label: '最新', url: 'https://forum.example.org/latest' },
@@ -106,6 +108,19 @@ const mock = `
   // 预览专用：?nologin=zhihu 把某个论坛切成未登录，用于检查登录提示一类的分支
   const offline = new URLSearchParams(location.search).get('nologin') || '';
   for (const forum of forums) if (forum.id === offline) forum.loggedIn = false;
+
+  // 预览专用：?hidden=zhihu,hupu 模拟被移除的内置论坛；?empty=1 模拟大厅清空
+  const builtinList = [
+    { id: 'v2ex', name: 'V2EX', color: '#4a7299' },
+    { id: '4d4y', name: '4D4Y', color: '#c0753c' },
+    { id: 'nga', name: 'NGA', color: '#a8863f' },
+    { id: 'hupu', name: '虎扑', color: '#b5433a' },
+    { id: 'linuxdo', name: 'LINUX DO', color: '#6a63b8' },
+    { id: 'zhihu', name: '知乎', color: '#0066ff' }
+  ];
+  const hiddenParam = (new URLSearchParams(location.search).get('hidden') || '').split(',').filter(Boolean);
+  for (let i = forums.length - 1; i >= 0; i--) if (hiddenParam.includes(forums[i].id)) forums.splice(i, 1);
+  if (new URLSearchParams(location.search).get('empty') === '1') forums.length = 0;
 
   const titles = [
     '用了三年 Electron 之后，我为什么又搬回了原生窗口',
@@ -249,7 +264,7 @@ const mock = `
         name,
         color: '',
         desc: '',
-        logo: '',
+        logo: siteIcon,
         homeUrl: adapter.homeUrl,
         tabs: adapter.tabs,
         authEnabled: Boolean(adapter.auth && adapter.auth.enabled),
@@ -264,6 +279,17 @@ const mock = `
       if (index >= 0) forums.splice(index, 1);
       return { ok: true };
     },
+    restoreForums: async () => ({ ok: true, restored: [] }),
+    getSettings: async () => ({
+      linuxdoBuiltinProxy: true,
+      hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
+      builtins: builtinList
+    }),
+    setSetting: async (key, value) => ({
+      linuxdoBuiltinProxy: key === 'linuxdoBuiltinProxy' ? Boolean(value) : true,
+      hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
+      builtins: builtinList
+    }),
     page: async ({ id, kind, url }) => {
       if (id === 'zhihu') {
         const link = String(url || '');
@@ -562,6 +588,10 @@ ${mock}<script src="../renderer/app.js"></script>
           var r = c.getBoundingClientRect();
           return Math.round(r.height) + '@' + Math.round(r.top);
         }).join(' ');
+      }
+      if (view === 'settings') {
+        var setBtn = document.querySelector('.hall-settings');
+        if (setBtn) setBtn.click();
       }
       if (view === 'add' || view === 'add-result') {
         var addBtn = document.querySelector('.hall-add');

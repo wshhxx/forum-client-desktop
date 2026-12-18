@@ -278,6 +278,22 @@ const checks = {
   '大厅添加论坛向导': /id="addModal"/.test(read('renderer/index.html')) &&
     /function openAddModal/.test(app) && /function confirmAddForum/.test(app) && /class="hall-add"/.test(app),
   '自定义卡片可移除': /class="card-del"/.test(app) && /\.card-del \{/.test(css),
-  '弹窗与添加按钮样式': /\.hall-add \{/.test(css) && /\.modal-card \{/.test(css)
+  '弹窗与添加按钮样式': /\.hall-add \{/.test(css) && /\.modal-card \{/.test(css),
+  // 本轮：所有论坛可移除、linux.do 内置代理可选、自定义站点图标
+  '设置存储与内置隐藏恢复': /function hideBuiltinAdapter/.test(read('src/adapters/index.js')) &&
+    /function restoreBuiltinAdapters/.test(read('src/adapters/index.js')) &&
+    /linuxdoBuiltinProxy/.test(read('src/services/settings.js')),
+  '所有论坛卡片都可移除': /data-del-id/.test(app) &&
+    !/custom\s*\?\s*`<button class="card-del"/.test(app) &&
+    /function removeForum\(/.test(app),
+  '恢复内置与设置弹窗': /id="settingsModal"/.test(read('renderer/index.html')) &&
+    /ipcMain\.handle\('forum:restore-forums'/.test(main) &&
+    /ipcMain\.handle\('forum:set-setting'/.test(main),
+  'linux.do 内置代理可关闭': /linuxdoBuiltinProxy/.test(read('src/adapters/index.js')) &&
+    /doh: null/.test(read('src/adapters/index.js')),
+  '自定义站点图标探测与下载': /function extractPageMeta/.test(read('src/services/discover.js')) &&
+    /function fetchIconDataUrl/.test(read('src/services/discover.js')) &&
+    /fetchIconDataUrl/.test(main),
+  '管理与设置样式': /\.card-logo\.custom-icon \{/.test(css) && /\.switch \{/.test(css) && /\.hall-settings \{/.test(css)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

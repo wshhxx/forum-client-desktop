@@ -1,8 +1,8 @@
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const settings = require('../services/settings');
 
 const builtin = [
   require('./v2ex'),
@@ -18,14 +18,7 @@ let cache = null;
 // 用户数据目录：Electron 里走 app.getPath('userData')；
 // 单测等无 Electron 环境用 FC_USER_DATA 指定，避免依赖 app 模块。
 function userDataDir() {
-  if (process.env.FC_USER_DATA) return process.env.FC_USER_DATA;
-  try {
-    const { app } = require('electron');
-    if (app && typeof app.getPath === 'function') return app.getPath('userData');
-  } catch (_) {
-    // 忽略
-  }
-  return path.join(os.tmpdir(), 'forum-client-data');
+  return settings.userDataDir();
 }
 
 function userDir() {
@@ -171,8 +164,21 @@ function loadJsonAdapters(dir) {
     .filter(Boolean);
 }
 
+// 按用户设置调整适配器：目前只影响 linux.do 是否走内置 DoH + ECH 通道。
+// 关闭后 doh 置空，所有 `doh.configured(adapter)` 的判断自然失效：
+// 不预热、不切 Chromium 安全 DNS、不挂 doh.json 里的代理，
+// 但保留 network: 'chromium'，仍然用 Chromium 网络栈（跟随系统代理/VPN）和分区 Cookie。
+function applyUserSettings(adapter) {
+  if (adapter.id !== 'linuxdo') return adapter;
+  if (!adapter.doh) return adapter;
+  const state = settings.getAll();
+  if (state.linuxdoBuiltinProxy) return adapter;
+  return Object.assign({}, adapter, { doh: null });
+}
+
 function getAdapters() {
   if (cache) return cache;
+  const hidden = new Set(settings.hiddenForums());
   const map = new Map();
   const userAdapters = loadJsonAdapters(userDir()).map((adapter) =>
     Object.assign(adapter, { custom: true })
@@ -183,7 +189,11 @@ function getAdapters() {
     ...userAdapters
   ];
   for (const adapter of sources) {
-    if (adapter && !map.has(adapter.id)) map.set(adapter.id, adapter);
+    if (!adapter || map.has(adapter.id)) continue;
+    // 被用户从大厅移除的内置论坛：配置文件还在，只是不再出现；
+    // 以后版本更新内置配置也不用担心把它“复活”。
+    if (hidden.has(adapter.id) && isBuiltinId(adapter.id)) continue;
+    map.set(adapter.id, applyUserSettings(adapter));
   }
   cache = Array.from(map.values());
   return cache;
@@ -241,6 +251,36 @@ function removeUserAdapter(id) {
   return removed;
 }
 
+// 移除内置论坛：不删代码，只在 settings.json 里记一笔，下次加载时跳过它。
+// 这样用户能把内置的六个也一起删干净，又不会因为版本升级而“复活”。
+function hideBuiltinAdapter(id) {
+  const key = String(id || '');
+  if (!isBuiltinId(key)) throw new Error('只有内置论坛可以用隐藏方式移除');
+  const changed = settings.hideForum(key);
+  if (changed) reloadAdapters();
+  return changed;
+}
+
+// 恢复被移除的内置论坛；不传 id 就全部恢复。返回被恢复的 id 列表。
+function restoreBuiltinAdapters(ids) {
+  const restored = settings.restoreForums(ids);
+  if (restored.length) reloadAdapters();
+  return restored;
+}
+
+// 被移除的内置论坛列表（供设置页展示“恢复”入口），带名称。
+function hiddenAdapters() {
+  const hidden = new Set(settings.hiddenForums());
+  return builtin
+    .filter((adapter) => hidden.has(adapter.id))
+    .map((adapter) => ({ id: adapter.id, name: adapter.name, color: adapter.color || '' }));
+}
+
+// 全部内置论坛（id + 名称），设置页用来列出“已移除的内置论坛”。
+function builtinAdapters() {
+  return builtin.map((adapter) => ({ id: adapter.id, name: adapter.name, color: adapter.color || '' }));
+}
+
 module.exports = {
   getAdapters,
   getAdapter,
@@ -249,5 +289,9 @@ module.exports = {
   reloadAdapters,
   saveUserAdapter,
   removeUserAdapter,
-  isBuiltinId
+  isBuiltinId,
+  hideBuiltinAdapter,
+  restoreBuiltinAdapters,
+  hiddenAdapters,
+  builtinAdapters
 };

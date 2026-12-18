@@ -3098,3 +3098,255 @@ html[data-theme='night'] .modal-mask {
   gap: 8px;
   margin-top: 12px;
 }
+
+/* ==========================================================================
+   论坛管理（1.1.31）：所有论坛可移除、设置弹窗、自定义站点图标
+   ========================================================================== */
+.hall-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+.hall-settings {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--t), color var(--t), background var(--t);
+}
+.hall-settings svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hall-settings:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.hall-restore {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: color var(--t), background var(--t);
+}
+.hall-restore:hover {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+.state.hall-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding-top: 56px;
+}
+.hall-empty-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.state .hall-empty-actions .hall-add {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 16px;
+}
+.state .hall-empty-actions .hall-restore {
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.state .hall-empty-actions .hall-restore:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+
+/* 自定义站点图标：和应用图标一样铺成 36px 方块，浅色底衬着透明 PNG 也不至于看不见 */
+.card-logo.custom-icon {
+  width: 36px;
+  padding: 0;
+  overflow: hidden;
+  justify-content: center;
+  background: color-mix(in srgb, var(--card-color) 12%, var(--surface));
+}
+.card-logo.custom-icon img {
+  max-width: 24px;
+  max-height: 24px;
+  border-radius: 5px;
+}
+html[data-theme='night'] .card-logo.custom-icon {
+  background: color-mix(in srgb, var(--card-color) 24%, #232224);
+}
+/* 切换面板里也用自定义站点的图标，不再只有首字母 */
+.fp-mark.fp-logo {
+  overflow: hidden;
+  padding: 0;
+  background: color-mix(in srgb, var(--item-color) 12%, transparent);
+}
+.fp-mark.fp-logo img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+/* 设置弹窗 */
+.settings-card {
+  width: min(520px, 100%);
+}
+.set-group {
+  padding: 14px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.set-group:first-of-type {
+  padding-top: 4px;
+  border-top: 0;
+}
+.set-group:last-of-type {
+  padding-bottom: 4px;
+}
+.set-group-title {
+  margin-bottom: 10px;
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.set-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.set-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.set-name {
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.set-desc {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  line-height: 1.65;
+}
+.set-hint {
+  margin: 0 0 10px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  line-height: 1.65;
+}
+.set-hidden-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.set-hidden-list:empty {
+  display: none;
+}
+.set-hidden-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 5px 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--item-color) 9%, var(--surface));
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+}
+.set-restore-one {
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--accent-deep);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.set-restore-one:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.settings-card .add-status {
+  margin-top: 2px;
+}
+
+/* 开关 */
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 24px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform var(--t);
+}
+.switch.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.switch.on .switch-knob {
+  transform: translateX(16px);
+}
+.switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

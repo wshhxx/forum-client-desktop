@@ -10,8 +10,13 @@ const {
   ensureUserAdaptersDir,
   saveUserAdapter,
   removeUserAdapter,
-  reloadAdapters
+  reloadAdapters,
+  hideBuiltinAdapter,
+  restoreBuiltinAdapters,
+  hiddenAdapters,
+  builtinAdapters
 } = require('./adapters');
+const settings = require('./services/settings');
 const { fetchPage, setCookies } = require('./services/fetcher');
 const { parseList, parseTopic, detectAuthWall } = require('./services/parser');
 const discourse = require('./services/discourse');
@@ -108,7 +113,8 @@ function initSecureDns() {
     }
   }
   // 只登记端点、不立刻切模式：开机停在大厅，谁都不该先吃一轮境外 DoH
-  if (servers.length) secureDns.configure(servers);
+  // 用户把 linux.do 的内置代理关了之后 servers 为空，这里要清掉上次登记的端点
+  secureDns.configure(servers);
 }
 
 // 渲染层每次要某个站的数据前，先把解析器调到该站需要的模式
@@ -136,7 +142,8 @@ async function withSecureDns(adapter, fn) {
 function warmChromiumSites() {
   if (!secureDns.available() || doh.userProxy()) return;
   for (const adapter of getAdapters()) {
-    if (adapter.network !== 'chromium') continue;
+    // 只有需要走 DoH + ECH 的站点才预热；用户关掉 linux.do 内置代理后它不再需要
+    if (adapter.network !== 'chromium' || !doh.configured(adapter)) continue;
     // 两个 session 都要预热：抓取走论坛自己的分区，正文图片走主窗口（默认分区）
     const sessions = [session.fromPartition(adapter.partition || `persist:forum-${adapter.id}`)];
     try {
@@ -956,6 +963,25 @@ function registerIpc() {
     // 分区名跟随新 id（草稿里的分区名可能是按旧 id 算的）
     delete next.partition;
 
+    // 站点图标：探测阶段拿到的候选地址，这里下载并转成 data URL 存进配置，
+    // 之后断网也能显示；抓不到就留空，卡片回退成首字母方块。
+    if (!next.logo || !/^data:/i.test(String(next.logo))) {
+      const candidates = [];
+      if (Array.isArray(payload.iconUrls)) candidates.push(...payload.iconUrls);
+      if (typeof payload.iconUrl === 'string' && payload.iconUrl) candidates.push(payload.iconUrl);
+      if (!candidates.length && next.homeUrl) {
+        try {
+          candidates.push(`${new URL(next.homeUrl).origin}/favicon.ico`);
+        } catch (_) {
+          // 地址不合法时留空
+        }
+      }
+      const logo = candidates.length
+        ? await discover.fetchIconDataUrl(candidates, { timeout: 5000 })
+        : '';
+      next.logo = logo || '';
+    }
+
     saveUserAdapter(next);
     adapters = getAdapters();
     const adapter = getAdapter(id);
@@ -964,11 +990,13 @@ function registerIpc() {
     return { ok: true, existed: false, entry: await adapterEntry(adapter) };
   });
 
+  // 移除论坛：自定义的删配置文件，内置的记到 settings.hiddenForums（不删内置代码，可恢复）。
+  // 两种都把这个站点的缓存、登录状态和 Cookie 清干净，避免“删了还在后台登录着”。
   ipcMain.handle('forum:remove-adapter', async (_event, id) => {
     const adapter = getAdapter(id);
     if (!adapter) throw new Error('论坛不存在');
-    if (!adapter.custom) throw new Error('内置论坛不能删除');
-    removeUserAdapter(id);
+    if (adapter.custom) removeUserAdapter(id);
+    else hideBuiltinAdapter(id);
     adapters = getAdapters();
     clearPageCache(id);
     profileCache.delete(id);
@@ -980,9 +1008,62 @@ function registerIpc() {
     try {
       await adapterSession(adapter).clearStorageData({ storages: ['cookies'] });
     } catch (_) {
-      // 清理失败不影响删除配置
+      // 清理失败不影响移除
     }
     return { ok: true };
+  });
+
+  // 恢复被移除的内置论坛（不传 ids 即全部恢复）
+  ipcMain.handle('forum:restore-forums', async (_event, ids) => {
+    const restored = restoreBuiltinAdapters(Array.isArray(ids) ? ids : undefined);
+    adapters = getAdapters();
+    return { ok: true, restored };
+  });
+
+  // 大厅「设置」弹窗：linux.do 内置代理开关 + 被移除的内置论坛
+  ipcMain.handle('forum:get-settings', async () => {
+    const state = settings.getAll();
+    return {
+      linuxdoBuiltinProxy: state.linuxdoBuiltinProxy,
+      hidden: hiddenAdapters(),
+      builtins: builtinAdapters()
+    };
+  });
+
+  // 目前只开放一个运行时可改的开关：linux.do 是否走内置 DoH + ECH 通道。
+  ipcMain.handle('forum:set-setting', async (_event, payload) => {
+    const key = payload && payload.key;
+    if (key !== 'linuxdoBuiltinProxy') throw new Error('不支持的设置项');
+    const enabled = Boolean(payload.value);
+    settings.set(key, enabled);
+    reloadAdapters();
+    adapters = getAdapters();
+
+    // 重新登记安全 DNS 端点并退出 DoH 模式：切到别的论坛或关闭开关都不该继续绕境外 DoH
+    initSecureDns();
+    secureDns.leave();
+
+    const adapter = getAdapter('linuxdo');
+    if (adapter) {
+      clearPageCache(adapter.id);
+      try {
+        if (enabled && doh.userProxy()) {
+          await adapterSession(adapter).setProxy({ proxyRules: doh.userProxy() });
+        } else {
+          // 关闭后回到系统代理（开了 VPN 的用户就走系统网络）
+          await adapterSession(adapter).setProxy({ mode: 'system' });
+        }
+      } catch (_) {
+        // 代理设置失败不影响开关本身
+      }
+      if (enabled) warmChromiumSites();
+    }
+    const state = settings.getAll();
+    return {
+      linuxdoBuiltinProxy: state.linuxdoBuiltinProxy,
+      hidden: hiddenAdapters(),
+      builtins: builtinAdapters()
+    };
   });
 
   ipcMain.handle('forum:auth-status', (_event, id) => isLoggedIn(id));

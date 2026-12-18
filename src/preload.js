@@ -16,10 +16,15 @@ contextBridge.exposeInMainWorld('forumApi', {
   login: (id) => ipcRenderer.invoke('forum:login', id),
   logout: (id) => ipcRenderer.invoke('forum:logout', id),
   profile: (id) => ipcRenderer.invoke('forum:profile', id),
-  // 自定义论坛：识别网址 → 保存 → 删除（内置论坛不允许删）
+  // 论坛管理：识别网址 → 保存 → 移除（自定义与内置都可移除，内置会记到设置里可恢复）
   discoverForum: (url) => ipcRenderer.invoke('forum:discover', url),
   addForum: (payload) => ipcRenderer.invoke('forum:add-adapter', payload),
   removeForum: (id) => ipcRenderer.invoke('forum:remove-adapter', id),
+  // 恢复被移除的内置论坛（不传 ids 就是全部恢复）
+  restoreForums: (ids) => ipcRenderer.invoke('forum:restore-forums', ids),
+  // 设置：linux.do 内置代理开关、被移除的内置论坛等
+  getSettings: () => ipcRenderer.invoke('forum:get-settings'),
+  setSetting: (key, value) => ipcRenderer.invoke('forum:set-setting', { key, value }),
   // 只用来让窗口底色跟随主题，不需要返回值
   setTheme: (theme) => ipcRenderer.send('forum:set-theme', theme),
   // 自动更新：检查更新目录里的安装包 / 静默安装并重启

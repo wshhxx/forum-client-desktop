@@ -72,8 +72,17 @@ const ui = {
   addName: $('addName'),
   addKind: $('addKind'),
   addDetail: $('addDetail'),
-  addConfirm: $('addConfirm')
+  addConfirm: $('addConfirm'),
+  settingsModal: $('settingsModal'),
+  settingsClose: $('settingsClose'),
+  setLinuxdoProxy: $('setLinuxdoProxy'),
+  setBuiltinHint: $('setBuiltinHint'),
+  setHiddenList: $('setHiddenList'),
+  setStatus: $('setStatus')
 };
+
+// 用户级设置：linux.do 内置代理开关、被移除的内置论坛（由主进程持久化）
+let appSettings = { linuxdoBuiltinProxy: true, hidden: [], builtins: [] };
 
 let adapters = [];
 let adapter = null;
@@ -962,7 +971,13 @@ function renderPanelList(query = '') {
           : '';
       return `
       <button class="fp-item${index === panelIndex ? ' active' : ''}" type="button" role="menuitem" data-forum-id="${escapeHtml(item.id)}" style="--item-color:${escapeHtml(forumColor(item))}">
-        <span class="fp-mark">${escapeHtml(markOf(item.name))}</span>
+        <span class="fp-mark${
+          item.custom && item.logo ? ' fp-logo' : ''
+        }">${
+          item.custom && item.logo
+            ? `<img src="${escapeHtml(item.logo)}" alt="" draggable="false" />`
+            : escapeHtml(markOf(item.name))
+        }</span>
         <span class="fp-text">
           <span class="fp-name">${escapeHtml(item.name)}</span>
           <span class="fp-host">${escapeHtml(hostOf(item.homeUrl))}</span>
@@ -1060,6 +1075,7 @@ function hallCardState(item) {
 
 function renderHall() {
   const online = adapters.filter((item) => item.loggedIn).length;
+  const hiddenCount = Array.isArray(appSettings.hidden) ? appSettings.hidden.length : 0;
   const cards = adapters
     .map((item) => {
       const state = hallCardState(item);
@@ -1074,7 +1090,7 @@ function renderHall() {
         ${recent ? '<span class="card-recent">最近</span>' : ''}
         ${
           item.logo
-            ? `<span class="card-logo"><img src="${escapeHtml(item.logo)}" alt="${escapeHtml(item.name)}" draggable="false" /></span>`
+            ? `<span class="card-logo${custom ? ' custom-icon' : ''}"><img src="${escapeHtml(item.logo)}" alt="${escapeHtml(item.name)}" draggable="false" /></span>`
             : `<span class="card-mark">${escapeHtml(markOf(item.name))}</span>`
         }
         <span class="card-name">${escapeHtml(item.name)}</span>
@@ -1088,13 +1104,11 @@ function renderHall() {
                 ? `<button class="card-login" type="button" data-login-id="${escapeHtml(item.id)}" title="登录 ${escapeHtml(item.name)}（不进入论坛）">登录</button>`
                 : `<span class="card-state${state.on ? ' on' : ''}">${state.text}</span>`
             }
-            ${
-              custom
-                ? `<button class="card-del" type="button" data-del-id="${escapeHtml(item.id)}" title="移除这个自定义论坛（${escapeHtml(item.name)}）" aria-label="移除 ${escapeHtml(item.name)}" draggable="false">
-                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>
-                   </button>`
-                : ''
-            }
+            <button class="card-del" type="button" data-del-id="${escapeHtml(item.id)}" title="${
+              custom ? `移除这个自定义论坛（${escapeHtml(item.name)}）` : `移除内置论坛「${escapeHtml(item.name)}」，之后可在「设置」里恢复`
+            }" aria-label="移除 ${escapeHtml(item.name)}" draggable="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>
+            </button>
           </span>
         </span>
       </div>`;
@@ -1105,14 +1119,43 @@ function renderHall() {
     <div class="hall-head">
       <div class="hall-heading">
         <h1 class="hall-title">论坛大厅</h1>
-        <p class="hall-sub">${adapters.length} 个论坛${online ? ` · ${online} 个已登录` : ''} · 选一个进入${adapters.length > 1 ? ' · 拖动卡片可排序' : ''}</p>
+        <p class="hall-sub">${
+          adapters.length
+            ? `${adapters.length} 个论坛${online ? ` · ${online} 个已登录` : ''} · 选一个进入${adapters.length > 1 ? ' · 拖动卡片可排序' : ''}`
+            : '还没有论坛'
+        }</p>
       </div>
-      <button class="hall-add" type="button" title="添加自己常逛的论坛（Discourse / Discuz! / RSS）">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-        <span>添加论坛</span>
-      </button>
+      <div class="hall-actions">
+        ${
+          hiddenCount
+            ? `<button class="hall-restore" type="button" title="恢复被移除的内置论坛">已移除 ${hiddenCount} 个内置论坛 · 恢复</button>`
+            : ''
+        }
+        <button class="hall-settings" type="button" title="设置" aria-label="设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+          <span>设置</span>
+        </button>
+        <button class="hall-add" type="button" title="添加自己常逛的论坛（Discourse / Discuz! / RSS）">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <span>添加论坛</span>
+        </button>
+      </div>
     </div>
-    <div class="hall-grid">${cards || '<div class="state">还没有配置任何论坛</div>'}</div>
+    ${
+      cards
+        ? `<div class="hall-grid">${cards}</div>`
+        : `<div class="state hall-empty">
+         <div>大厅里还没有论坛</div>
+         <div class="hall-empty-actions">
+           <button class="hall-add" type="button"><span>添加论坛</span></button>
+           ${
+             hiddenCount
+               ? `<button class="hall-restore" type="button">恢复内置论坛（${hiddenCount}）</button>`
+               : ''
+           }
+         </div>
+       </div>`
+    }
   `;
   // 重绘会换掉整块 DOM，焦点得按索引找回来，否则登录态一变化选中就没了
   focusHallCard(hallFocus < adapters.length ? hallFocus : -1);
@@ -1186,7 +1229,12 @@ async function confirmAddForum() {
   ui.addConfirm.disabled = true;
   ui.addConfirm.textContent = '添加中…';
   try {
-    const res = await window.forumApi.addForum({ adapter: addDraft.adapter, name });
+    const iconUrls = Array.isArray(addDraft.iconUrls)
+      ? addDraft.iconUrls
+      : addDraft.iconUrl
+        ? [addDraft.iconUrl]
+        : [];
+    const res = await window.forumApi.addForum({ adapter: addDraft.adapter, name, iconUrls });
     const targetId = res && res.entry ? res.entry.id : addDraft.adapter.id;
     closeAddModal();
     adapters = await window.forumApi.list();
@@ -1203,15 +1251,102 @@ async function confirmAddForum() {
   }
 }
 
-async function removeCustomForum(id) {
+// 移除论坛：自定义的直接删，内置的只是隐藏（之后可在「设置」里恢复）。
+// 两种都会清掉登录状态，所以确认文案要说清楚后果。
+async function removeForum(id) {
   const target = adapters.find((item) => item.id === id);
-  if (!target || !target.custom) return;
-  if (!window.confirm(`移除「${target.name}」？\n只会从客户端删掉这个自定义论坛，并清掉它的登录状态。`)) return;
+  if (!target) return;
+  const custom = Boolean(target.custom);
+  const message = custom
+    ? `移除「${target.name}」？\n只会从客户端删掉这个自定义论坛，并清掉它的登录状态。`
+    : `从大厅移除「${target.name}」？\n会清掉它在客户端里的登录状态；之后可以在「设置 → 内置论坛」里恢复。`;
+  if (!window.confirm(message)) return;
   try {
     await window.forumApi.removeForum(id);
     adapters = await window.forumApi.list();
+    await refreshSettings();
     applySavedOrder();
     renderHall();
+  } catch (error) {
+    window.alert(friendlyError(error));
+  }
+}
+
+/* --------------------------------------------------------------------------
+   设置：linux.do 内置代理开关、恢复被移除的内置论坛
+   -------------------------------------------------------------------------- */
+async function refreshSettings() {
+  try {
+    const data = await window.forumApi.getSettings();
+    if (data && typeof data === 'object') appSettings = data;
+  } catch (_) {
+    // 设置读不到时沿用上一次的值，不影响大厅
+  }
+  return appSettings;
+}
+
+function applySettingsUI() {
+  const on = appSettings.linuxdoBuiltinProxy !== false;
+  ui.setLinuxdoProxy.setAttribute('aria-checked', String(on));
+  ui.setLinuxdoProxy.classList.toggle('on', on);
+  ui.setLinuxdoProxy.title = on ? '当前：使用内置代理（点击关闭）' : '当前：不使用内置代理（点击开启）';
+
+  const hidden = Array.isArray(appSettings.hidden) ? appSettings.hidden : [];
+  const builtins = Array.isArray(appSettings.builtins) ? appSettings.builtins : [];
+  if (!hidden.length) {
+    ui.setBuiltinHint.textContent = `全部 ${builtins.length || '内置'} 个内置论坛都在大厅里。想移除时在大厅卡片上点垃圾桶图标即可。`;
+    ui.setHiddenList.innerHTML = '';
+    return;
+  }
+  ui.setBuiltinHint.textContent = '这些内置论坛已从大厅移除，点「恢复」可以重新放回大厅（需要重新登录）。';
+  ui.setHiddenList.innerHTML = hidden
+    .map(
+      (item) => `
+      <span class="set-hidden-item" style="--item-color:${escapeHtml(item.color || '#4a7299')}">
+        <span class="set-hidden-name">${escapeHtml(item.name)}</span>
+        <button class="set-restore-one" type="button" data-restore-id="${escapeHtml(item.id)}">恢复</button>
+      </span>`
+    )
+    .join('');
+}
+
+function openSettingsModal() {
+  ui.setStatus.textContent = '';
+  ui.setStatus.className = 'add-status';
+  applySettingsUI();
+  ui.settingsModal.classList.remove('hidden');
+}
+
+function closeSettingsModal() {
+  ui.settingsModal.classList.add('hidden');
+}
+
+async function toggleLinuxdoProxy() {
+  const next = appSettings.linuxdoBuiltinProxy === false;
+  ui.setLinuxdoProxy.disabled = true;
+  ui.setStatus.textContent = '';
+  ui.setStatus.className = 'add-status';
+  try {
+    const data = await window.forumApi.setSetting('linuxdoBuiltinProxy', next);
+    if (data && typeof data === 'object') appSettings = data;
+    applySettingsUI();
+    ui.setStatus.textContent = next ? '已开启内置代理，稍后进入 linux.do 生效。' : '已关闭内置代理，linux.do 将走系统网络（例如你的 VPN）。';
+  } catch (error) {
+    ui.setStatus.textContent = friendlyError(error);
+    ui.setStatus.className = 'add-status err';
+  } finally {
+    ui.setLinuxdoProxy.disabled = false;
+  }
+}
+
+async function restoreHiddenForums(ids) {
+  try {
+    await window.forumApi.restoreForums(ids);
+    adapters = await window.forumApi.list();
+    await refreshSettings();
+    applySavedOrder();
+    if (inHall) renderHall();
+    if (!ui.settingsModal.classList.contains('hidden')) applySettingsUI();
   } catch (error) {
     window.alert(friendlyError(error));
   }
@@ -2438,11 +2573,21 @@ function bindEvents() {
       openAddModal();
       return;
     }
-    // 自定义卡片上的移除按钮
+    // 大厅标题栏的「设置」
+    if (event.target.closest('.hall-settings')) {
+      openSettingsModal();
+      return;
+    }
+    // 「已移除 N 个内置论坛 · 恢复」/ 空大厅里的「恢复内置论坛」
+    if (event.target.closest('.hall-restore')) {
+      restoreHiddenForums();
+      return;
+    }
+    // 卡片上的移除按钮（自定义和内置都有）
     const delBtn = event.target.closest('.card-del');
     if (delBtn) {
       event.stopPropagation();
-      removeCustomForum(delBtn.dataset.delId);
+      removeForum(delBtn.dataset.delId);
       return;
     }
     // 卡片上的登录按钮：只弹该站登录窗，不进入论坛
@@ -2483,9 +2628,20 @@ function bindEvents() {
     }
   });
 
+  // 设置弹窗：linux.do 内置代理开关 + 恢复已移除的内置论坛
+  ui.settingsClose.addEventListener('click', closeSettingsModal);
+  ui.settingsModal.addEventListener('click', (event) => {
+    if (event.target && event.target.dataset && event.target.dataset.close) closeSettingsModal();
+  });
+  ui.setLinuxdoProxy.addEventListener('click', toggleLinuxdoProxy);
+  ui.setHiddenList.addEventListener('click', (event) => {
+    const btn = event.target.closest('.set-restore-one');
+    if (btn) restoreHiddenForums([btn.dataset.restoreId]);
+  });
+
   // 拖动排序：拖动中实时把卡片插到目标位置，松手才落盘。
   ui.hall.addEventListener('dragstart', (event) => {
-    if (event.target.closest('.card-del, .card-login, .hall-add')) {
+    if (event.target.closest('.card-del, .card-login, .hall-add, .hall-settings, .hall-restore')) {
       event.preventDefault();
       return;
     }
@@ -2540,7 +2696,7 @@ function bindEvents() {
   ui.hall.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     // 卡片里的按钮自己会响应回车，别再让全局 Enter 顺带进论坛
-    if (event.target.closest('.card-login, .card-del, .hall-add')) {
+    if (event.target.closest('.card-login, .card-del, .hall-add, .hall-settings, .hall-restore')) {
       event.stopPropagation();
       return;
     }
@@ -3024,6 +3180,15 @@ function bindEvents() {
       return;
     }
 
+    // 设置弹窗同理
+    if (!ui.settingsModal.classList.contains('hidden')) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSettingsModal();
+      }
+      return;
+    }
+
     // Ctrl/⌘ + K：任何位置都能呼出论坛切换面板
     if ((event.ctrlKey || event.metaKey) && (event.key === 'k' || event.key === 'K')) {
       event.preventDefault();
@@ -3284,6 +3449,7 @@ async function init() {
   });
 
   adapters = await window.forumApi.list();
+  await refreshSettings();
   // 大厅顺序按用户自己拖出来的次序恢复（没排过就是适配器默认顺序）
   applySavedOrder();
 

@@ -205,6 +205,37 @@
       </div>
     </div>
 
+    <!-- 设置：linux.do 内置代理开关、已移除的内置论坛恢复 -->
+    <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-mask" data-close="1"></div>
+      <div class="modal-card settings-card">
+        <div class="modal-head">
+          <strong id="settingsTitle">设置</strong>
+          <button id="settingsClose" class="modal-x" type="button" title="关闭 (Esc)" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div class="set-group">
+          <div class="set-group-title">网络</div>
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-name">linux.do 内置代理</div>
+              <div class="set-desc">开启后通过内置 DoH + ECH 通道访问 linux.do，不需要额外的网络工具。已经开了 VPN 或代理、能直接访问 linux.do 时，可以关掉它，改走系统网络。</div>
+            </div>
+            <button id="setLinuxdoProxy" class="switch" type="button" role="switch" aria-checked="true" aria-label="linux.do 内置代理">
+              <span class="switch-knob"></span>
+            </button>
+          </div>
+        </div>
+        <div class="set-group">
+          <div class="set-group-title">内置论坛</div>
+          <p id="setBuiltinHint" class="set-hint"></p>
+          <div id="setHiddenList" class="set-hidden-list"></div>
+        </div>
+        <div id="setStatus" class="add-status" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+
     <!-- 正文大图：点图片进来，点任意处或按 Esc 退出 -->
     <div id="lightbox" class="viewer hidden" role="dialog" aria-modal="true" aria-label="查看大图">
       <img id="lightboxImg" alt="" />

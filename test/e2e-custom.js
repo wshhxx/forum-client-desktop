@@ -59,7 +59,13 @@ const topicJson = JSON.stringify({
   }
 });
 const pageHtml =
-  '<!DOCTYPE html><html><head><meta name="generator" content="Discourse 3.2"><title>本地测试社区</title></head><body><div class="ember-view"></div></body></html>';
+  '<!DOCTYPE html><html><head><meta name="generator" content="Discourse 3.2"><meta name="theme-color" content="#2b6cb0"><link rel="icon" href="/icon.png"><title>本地测试社区</title></head><body><div class="ember-view"></div></body></html>';
+
+// 1×1 透明 PNG，用来验证图标下载与 data URL 落盘
+const iconPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+);
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
@@ -71,6 +77,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/site.json') return send(200, 'application/json; charset=utf-8', siteJson);
   if (url.pathname === '/latest.json') return send(200, 'application/json; charset=utf-8', latestJson);
   if (url.pathname === '/t/11.json') return send(200, 'application/json; charset=utf-8', topicJson);
+  if (url.pathname === '/icon.png') return send(200, 'image/png', iconPng);
   return send(404, 'text/plain; charset=utf-8', 'not found');
 });
 
@@ -108,7 +115,7 @@ function runInPage(win, script) {
     win,
     `(async () => {
       const res = await window.forumApi.discoverForum(${JSON.stringify(`${base}/`)});
-      const added = await window.forumApi.addForum({ adapter: res.adapter, name: '本地测试社区' });
+      const added = await window.forumApi.addForum({ adapter: res.adapter, name: '本地测试社区', iconUrls: res.iconUrls || [] });
       const list = await window.forumApi.list();
       const entry = list.find((item) => item.id === added.entry.id);
       const page = await window.forumApi.page({ id: added.entry.id, url: entry.homeUrl, kind: 'list' });
@@ -116,10 +123,13 @@ function runInPage(win, script) {
       const topic = row ? await window.forumApi.page({ id: added.entry.id, url: row.url, kind: 'topic' }) : null;
       return {
         kind: res.kind,
+        iconUrls: res.iconUrls || [],
+        color: res.adapter.color,
         adapterId: added.entry.id,
         name: added.entry.name,
         custom: added.entry.custom,
         authEnabled: added.entry.authEnabled,
+        logo: added.entry.logo,
         tabs: (entry.tabs || []).map((tab) => tab.label),
         listCount: page.items ? page.items.length : 0,
         firstTitle: row && row.title,
@@ -132,17 +142,51 @@ function runInPage(win, script) {
   );
   const savedFile = path.join(temp, 'adapters', `${first.adapterId}.json`);
   const fileAfterAdd = fs.existsSync(savedFile);
+  let savedAdapter = null;
+  try {
+    savedAdapter = JSON.parse(fs.readFileSync(savedFile, 'utf8'));
+  } catch (_) {
+    savedAdapter = null;
+  }
 
-  // 2) 删除 + 列表确认
+  // 2) 删除自定义论坛；再移除一个内置论坛、确认落盘、恢复；最后切换 linux.do 内置代理
   const second = await runInPage(
     win,
     `(async () => {
       const removed = await window.forumApi.removeForum(${JSON.stringify(first.adapterId)});
-      const list = await window.forumApi.list();
-      return { removed: Boolean(removed && removed.ok), stillThere: list.some((item) => item.id === ${JSON.stringify(first.adapterId)}) };
+      const afterRemove = await window.forumApi.list();
+
+      await window.forumApi.removeForum('v2ex');
+      const afterHideBuiltin = await window.forumApi.list();
+      const hiddenSettings = await window.forumApi.getSettings();
+
+      await window.forumApi.restoreForums();
+      const afterRestore = await window.forumApi.list();
+      const restoredSettings = await window.forumApi.getSettings();
+
+      await window.forumApi.setSetting('linuxdoBuiltinProxy', false);
+      const proxyOff = await window.forumApi.getSettings();
+      const listAfterProxyOff = await window.forumApi.list();
+
+      return {
+        removed: Boolean(removed && removed.ok),
+        stillThere: afterRemove.some((item) => item.id === ${JSON.stringify(first.adapterId)}),
+        hiddenNames: (hiddenSettings.hidden || []).map((item) => item.id),
+        v2exAfterHide: afterHideBuiltin.some((item) => item.id === 'v2ex'),
+        v2exAfterRestore: afterRestore.some((item) => item.id === 'v2ex'),
+        hiddenAfterRestore: (restoredSettings.hidden || []).length,
+        proxyOff: proxyOff.linuxdoBuiltinProxy,
+        linuxdoStillListed: listAfterProxyOff.some((item) => item.id === 'linuxdo')
+      };
     })()`
   );
   const fileAfterRemove = fs.existsSync(savedFile);
+  let settingsOnDisk = null;
+  try {
+    settingsOnDisk = JSON.parse(fs.readFileSync(path.join(temp, 'settings.json'), 'utf8'));
+  } catch (_) {
+    settingsOnDisk = null;
+  }
 
   const checks = {
     '识别为 Discourse': first.kind === 'discourse',
@@ -153,8 +197,14 @@ function runInPage(win, script) {
     '列表加载到 1 条': first.listCount === 1 && first.firstTitle === 'E2E 测试主题',
     '详情标题与作者': first.topicTitle === 'E2E 测试主题' && first.topicAuthor === 'alice',
     '详情正文与回复': /主帖内容/.test(first.topicContent) && first.replies === 1,
-    '删除成功': second.removed === true && second.stillThere === false,
-    '删除后配置文件清掉': fileAfterRemove === false
+    '探测到站点图标与主题色': first.iconUrls.some((u) => u.endsWith('/icon.png')) && first.color === '#2b6cb0',
+    '图标下载为 data URL 并入库': /^data:image\/png;base64,/.test(first.logo) && savedAdapter && /^data:image\/png;base64,/.test(savedAdapter.logo),
+    '删除自定义成功': second.removed === true && second.stillThere === false,
+    '删除自定义后配置文件清掉': fileAfterRemove === false,
+    '内置论坛可移除': second.v2exAfterHide === false && second.hiddenNames.includes('v2ex'),
+    '内置论坛可恢复': second.v2exAfterRestore === true && second.hiddenAfterRestore === 0,
+    'linux.do 内置代理可关闭并落盘': second.proxyOff === false && settingsOnDisk && settingsOnDisk.linuxdoBuiltinProxy === false,
+    '关闭内置代理后 linux.do 仍在大厅': second.linuxdoStillListed === true
   };
   let failed = 0;
   for (const [name, pass] of Object.entries(checks)) {
