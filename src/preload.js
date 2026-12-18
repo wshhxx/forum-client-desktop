@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('forumApi', {
   login: (id) => ipcRenderer.invoke('forum:login', id),
   logout: (id) => ipcRenderer.invoke('forum:logout', id),
   profile: (id) => ipcRenderer.invoke('forum:profile', id),
+  // 自定义论坛：识别网址 → 保存 → 删除（内置论坛不允许删）
+  discoverForum: (url) => ipcRenderer.invoke('forum:discover', url),
+  addForum: (payload) => ipcRenderer.invoke('forum:add-adapter', payload),
+  removeForum: (id) => ipcRenderer.invoke('forum:remove-adapter', id),
   // 只用来让窗口底色跟随主题，不需要返回值
   setTheme: (theme) => ipcRenderer.send('forum:set-theme', theme),
   // 自动更新：检查更新目录里的安装包 / 静默安装并重启

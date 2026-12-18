@@ -60,7 +60,19 @@ const ui = {
   error: $('error'),
   hall: $('hall'),
   list: $('list'),
-  detail: $('detail')
+  detail: $('detail'),
+  addModal: $('addModal'),
+  addForm: $('addForm'),
+  addUrl: $('addUrl'),
+  addSubmit: $('addSubmit'),
+  addClose: $('addClose'),
+  addCancel: $('addCancel'),
+  addStatus: $('addStatus'),
+  addResult: $('addResult'),
+  addName: $('addName'),
+  addKind: $('addKind'),
+  addDetail: $('addDetail'),
+  addConfirm: $('addConfirm')
 };
 
 let adapters = [];
@@ -1053,11 +1065,12 @@ function renderHall() {
       const state = hallCardState(item);
       const tabs = (item.tabs || []).length;
       const recent = Boolean(lastForumId) && item.id === lastForumId;
+      const custom = Boolean(item.custom);
       // 卡片本身是 div（里面还要放登录按钮，button 不能嵌套），
       // role/tabindex 保留“可点、可 Tab、可回车”的行为；
       // draggable 让大厅顺序可以自己排，松手即存。
       return `
-      <div class="forum-card" role="button" tabindex="0" draggable="true" data-forum-id="${escapeHtml(item.id)}" style="--card-color:${escapeHtml(forumColor(item))}">
+      <div class="forum-card${custom ? ' custom' : ''}" role="button" tabindex="0" draggable="true" data-forum-id="${escapeHtml(item.id)}" style="--card-color:${escapeHtml(forumColor(item))}">
         ${recent ? '<span class="card-recent">最近</span>' : ''}
         ${
           item.logo
@@ -1069,11 +1082,20 @@ function renderHall() {
         ${item.desc ? `<span class="card-desc">${escapeHtml(item.desc)}</span>` : ''}
         <span class="card-foot">
           <span>${tabs ? `${tabs} 个板块` : '直接浏览'}</span>
-          ${
-            item.authEnabled && !item.loggedIn
-              ? `<button class="card-login" type="button" data-login-id="${escapeHtml(item.id)}" title="登录 ${escapeHtml(item.name)}（不进入论坛）">登录</button>`
-              : `<span class="card-state${state.on ? ' on' : ''}">${state.text}</span>`
-          }
+          <span class="card-foot-right">
+            ${
+              item.authEnabled && !item.loggedIn
+                ? `<button class="card-login" type="button" data-login-id="${escapeHtml(item.id)}" title="登录 ${escapeHtml(item.name)}（不进入论坛）">登录</button>`
+                : `<span class="card-state${state.on ? ' on' : ''}">${state.text}</span>`
+            }
+            ${
+              custom
+                ? `<button class="card-del" type="button" data-del-id="${escapeHtml(item.id)}" title="移除这个自定义论坛（${escapeHtml(item.name)}）" aria-label="移除 ${escapeHtml(item.name)}" draggable="false">
+                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg>
+                   </button>`
+                : ''
+            }
+          </span>
         </span>
       </div>`;
     })
@@ -1081,13 +1103,118 @@ function renderHall() {
 
   ui.hall.innerHTML = `
     <div class="hall-head">
-      <h1 class="hall-title">论坛大厅</h1>
-      <p class="hall-sub">${adapters.length} 个论坛${online ? ` · ${online} 个已登录` : ''} · 选一个进入${adapters.length > 1 ? ' · 拖动卡片可排序' : ''}</p>
+      <div class="hall-heading">
+        <h1 class="hall-title">论坛大厅</h1>
+        <p class="hall-sub">${adapters.length} 个论坛${online ? ` · ${online} 个已登录` : ''} · 选一个进入${adapters.length > 1 ? ' · 拖动卡片可排序' : ''}</p>
+      </div>
+      <button class="hall-add" type="button" title="添加自己常逛的论坛（Discourse / Discuz! / RSS）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <span>添加论坛</span>
+      </button>
     </div>
     <div class="hall-grid">${cards || '<div class="state">还没有配置任何论坛</div>'}</div>
   `;
   // 重绘会换掉整块 DOM，焦点得按索引找回来，否则登录态一变化选中就没了
   focusHallCard(hallFocus < adapters.length ? hallFocus : -1);
+}
+
+/* --------------------------------------------------------------------------
+   自定义论坛：识别网址 → 确认名称 → 保存卡片
+   -------------------------------------------------------------------------- */
+let addDraft = null;
+
+function setAddStatus(text, kind) {
+  ui.addStatus.textContent = text || '';
+  ui.addStatus.className = `add-status${kind ? ` ${kind}` : ''}`;
+}
+
+function openAddModal() {
+  addDraft = null;
+  ui.addUrl.value = '';
+  ui.addName.value = '';
+  ui.addResult.classList.add('hidden');
+  setAddStatus('');
+  ui.addSubmit.disabled = false;
+  ui.addModal.classList.remove('hidden');
+  ui.addUrl.focus();
+}
+
+function closeAddModal() {
+  addDraft = null;
+  ui.addModal.classList.add('hidden');
+}
+
+async function submitAddUrl() {
+  const raw = ui.addUrl.value.trim();
+  if (!raw) {
+    setAddStatus('先填一个论坛网址', 'err');
+    ui.addUrl.focus();
+    return;
+  }
+  addDraft = null;
+  ui.addResult.classList.add('hidden');
+  ui.addSubmit.disabled = true;
+  setAddStatus('正在识别这个网站…', '');
+  try {
+    const res = await window.forumApi.discoverForum(raw);
+    addDraft = res;
+    const tabCount = (res.adapter && res.adapter.tabs ? res.adapter.tabs.length : 0) || 0;
+    ui.addKind.textContent = res.kindLabel || res.kind || '论坛';
+    ui.addDetail.textContent = `${res.host || ''}${tabCount ? ` · ${tabCount} 个板块` : ''}`;
+    ui.addName.value = res.name || '';
+    ui.addConfirm.disabled = false;
+    ui.addConfirm.textContent = '添加';
+    ui.addResult.classList.remove('hidden');
+    setAddStatus('');
+    ui.addName.focus();
+    ui.addName.select();
+  } catch (error) {
+    setAddStatus(friendlyError(error), 'err');
+  } finally {
+    ui.addSubmit.disabled = false;
+  }
+}
+
+async function confirmAddForum() {
+  if (!addDraft) return;
+  const name = ui.addName.value.trim();
+  if (!name) {
+    setAddStatus('给这个论坛起个名字', 'err');
+    ui.addName.focus();
+    return;
+  }
+  ui.addConfirm.disabled = true;
+  ui.addConfirm.textContent = '添加中…';
+  try {
+    const res = await window.forumApi.addForum({ adapter: addDraft.adapter, name });
+    const targetId = res && res.entry ? res.entry.id : addDraft.adapter.id;
+    closeAddModal();
+    adapters = await window.forumApi.list();
+    applySavedOrder();
+    if (inHall) {
+      renderHall();
+      const index = adapters.findIndex((item) => item.id === targetId);
+      if (index >= 0) focusHallCard(index);
+    }
+  } catch (error) {
+    setAddStatus(friendlyError(error), 'err');
+    ui.addConfirm.disabled = false;
+    ui.addConfirm.textContent = '添加';
+  }
+}
+
+async function removeCustomForum(id) {
+  const target = adapters.find((item) => item.id === id);
+  if (!target || !target.custom) return;
+  if (!window.confirm(`移除「${target.name}」？\n只会从客户端删掉这个自定义论坛，并清掉它的登录状态。`)) return;
+  try {
+    await window.forumApi.removeForum(id);
+    adapters = await window.forumApi.list();
+    applySavedOrder();
+    renderHall();
+  } catch (error) {
+    window.alert(friendlyError(error));
+  }
 }
 
 function focusHallCard(index) {
@@ -2306,6 +2433,18 @@ function bindEvents() {
   ui.hall.addEventListener('click', (event) => {
     // 刚拖完卡片会补发一个 click，别把它当成“进入论坛”
     if (Date.now() - dragEndedAt < 250) return;
+    // 大厅标题栏的「添加论坛」
+    if (event.target.closest('.hall-add')) {
+      openAddModal();
+      return;
+    }
+    // 自定义卡片上的移除按钮
+    const delBtn = event.target.closest('.card-del');
+    if (delBtn) {
+      event.stopPropagation();
+      removeCustomForum(delBtn.dataset.delId);
+      return;
+    }
     // 卡片上的登录按钮：只弹该站登录窗，不进入论坛
     const loginBtn = event.target.closest('.card-login');
     if (loginBtn) {
@@ -2317,8 +2456,39 @@ function bindEvents() {
     if (card) selectForum(card.dataset.forumId);
   });
 
+  // 添加论坛弹窗
+  ui.addForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitAddUrl();
+  });
+  ui.addConfirm.addEventListener('click', confirmAddForum);
+  ui.addClose.addEventListener('click', closeAddModal);
+  ui.addCancel.addEventListener('click', closeAddModal);
+  ui.addModal.addEventListener('click', (event) => {
+    if (event.target && event.target.dataset && event.target.dataset.close) closeAddModal();
+  });
+  ui.addUrl.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeAddModal();
+    }
+  });
+  ui.addName.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      confirmAddForum();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeAddModal();
+    }
+  });
+
   // 拖动排序：拖动中实时把卡片插到目标位置，松手才落盘。
   ui.hall.addEventListener('dragstart', (event) => {
+    if (event.target.closest('.card-del, .card-login, .hall-add')) {
+      event.preventDefault();
+      return;
+    }
     const card = event.target.closest('.forum-card');
     if (!card) return;
     dragForumId = card.dataset.forumId;
@@ -2369,8 +2539,8 @@ function bindEvents() {
   // 卡片可 Tab 聚焦，回车/空格等同点击（拦下冒泡，免得全局 Enter 又进一次）
   ui.hall.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
-    // 登录按钮自己会响应回车，别再让全局 Enter 顺带进论坛
-    if (event.target.closest('.card-login')) {
+    // 卡片里的按钮自己会响应回车，别再让全局 Enter 顺带进论坛
+    if (event.target.closest('.card-login, .card-del, .hall-add')) {
       event.stopPropagation();
       return;
     }
@@ -2841,6 +3011,15 @@ function bindEvents() {
       if (event.key === 'Escape') {
         event.preventDefault();
         closeLightbox();
+      }
+      return;
+    }
+
+    // 添加论坛弹窗打开时：Esc 关闭，其余快捷键都不响应（输入框里打字更不能触发翻页）
+    if (!ui.addModal.classList.contains('hidden')) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeAddModal();
       }
       return;
     }

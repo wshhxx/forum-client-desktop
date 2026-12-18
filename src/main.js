@@ -4,10 +4,19 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { app, BrowserWindow, ipcMain, shell, Menu, clipboard, session, screen, net } = require('electron');
-const { getAdapters, getAdapter, ensureUserAdaptersDir } = require('./adapters');
+const {
+  getAdapters,
+  getAdapter,
+  ensureUserAdaptersDir,
+  saveUserAdapter,
+  removeUserAdapter,
+  reloadAdapters
+} = require('./adapters');
 const { fetchPage, setCookies } = require('./services/fetcher');
 const { parseList, parseTopic, detectAuthWall } = require('./services/parser');
 const discourse = require('./services/discourse');
+const feed = require('./services/feed');
+const discover = require('./services/discover');
 const browserRender = require('./services/browser-render');
 const {
   determineLoggedIn,
@@ -29,8 +38,9 @@ const updater = require('./services/updater');
 // Electron 默认用 package.json 的 productName/name 作为目录名，开发模式与安装版
 // 一旦解析出不同的名字，Cookie 就会落在两个目录里——换个方式启动就等于“全部重新登录”。
 // 这里钉死成同一个目录，和现有数据完全一致，升级/换 exe 都不会丢登录态。
+// FC_USER_DATA 用于端到端测试隔离数据，日常启动不设置。
 try {
-  app.setPath('userData', path.join(app.getPath('appData'), 'forum-client'));
+  app.setPath('userData', process.env.FC_USER_DATA || path.join(app.getPath('appData'), 'forum-client'));
 } catch (_) {
   // 设置失败时退回默认目录
 }
@@ -777,6 +787,16 @@ async function fetchAndParse(adapter, requested, kind, pageKind) {
   const isTopic = pageKind === 'topic';
   const target = isDiscourse ? discourse.toApiUrl(requested, kind) : requested;
 
+  // RSS / Atom 订阅源：列表是 feed 条目，详情是条目自带的正文
+  if (adapter.format === 'feed') {
+    const xml = await fetchPage(adapter, requested);
+    const parsed = isTopic
+      ? feed.parseTopic(xml, adapter, requested)
+      : feed.parseFeed(xml, adapter, requested);
+    cacheSet(adapter.id, pageKind, requested, parsed);
+    return parsed;
+  }
+
   // 知乎：热榜走站内接口（网页里没有榜单），问题页要在隐藏窗口里过 JS 挑战再取 DOM。
   // 两条路都不走下面的通用抓取/解析。
   if (adapter.id === 'zhihu') {
@@ -865,32 +885,104 @@ async function loadPage(adapter, url, kind, options = {}) {
   return startLoad(adapter, requested, kind, pageKind);
 }
 
+// 大厅卡片需要的一份视图数据（forum:list 与添加成功后的回包共用）
+async function adapterEntry(adapter) {
+  const view = adapter.id === 'hupu' ? hupuStaticView(adapter) : await dynamicView(adapter);
+  return {
+    id: adapter.id,
+    name: adapter.name,
+    color: adapter.color || '',
+    desc: adapter.desc || '',
+    logo: adapter.logo || '',
+    homeUrl: view.homeUrl,
+    topicPath: adapter.topicPath,
+    tabs: view.tabs,
+    homeRequiresAuth: Boolean(adapter.homeRequiresAuth),
+    authEnabled: Boolean(adapter.auth && adapter.auth.enabled),
+    loggedIn: isLoggedIn(adapter.id),
+    custom: Boolean(adapter.custom)
+  };
+}
+
 function registerIpc() {
   ipcMain.handle('forum:list', async () => {
     // 大厅不属于任何一个论坛：没人需要 ECH，解析器回到系统 DNS
     secureDns.leave();
     const result = [];
     for (const adapter of adapters) {
-      const view = adapter.id === 'hupu' ? hupuStaticView(adapter) : await dynamicView(adapter);
-      result.push({
-        id: adapter.id,
-        name: adapter.name,
-        color: adapter.color || '',
-        desc: adapter.desc || '',
-        logo: adapter.logo || '',
-        homeUrl: view.homeUrl,
-        topicPath: adapter.topicPath,
-        tabs: view.tabs,
-        homeRequiresAuth: Boolean(adapter.homeRequiresAuth),
-        authEnabled: Boolean(adapter.auth && adapter.auth.enabled),
-        loggedIn: isLoggedIn(adapter.id)
-      });
+      result.push(await adapterEntry(adapter));
     }
     setImmediate(() => {
       refreshHupuFollows();
       refreshNgaFavorites();
     });
     return result;
+  });
+
+  // 自定义论坛：探测网址 → 生成候选配置。真正的保存由 forum:add-adapter 完成。
+  ipcMain.handle('forum:discover', async (_event, url) => {
+    secureDns.leave();
+    return discover.discover(url);
+  });
+
+  ipcMain.handle('forum:add-adapter', async (_event, payload) => {
+    const draft = payload && payload.adapter;
+    if (!draft || typeof draft !== 'object') throw new Error('缺少论坛配置');
+    const next = JSON.parse(JSON.stringify(draft));
+    const name = payload && typeof payload.name === 'string' ? payload.name.trim() : '';
+    if (name) next.name = name;
+    if (!next.name) throw new Error('请填写论坛名称');
+
+    // 同一网址已经添加过：直接返回已有的那张卡，不重复建
+    const existing = getAdapters().find(
+      (item) => item.custom && item.homeUrl && item.homeUrl === next.homeUrl
+    );
+    if (existing) return { ok: true, existed: true, entry: await adapterEntry(existing) };
+
+    let id = String(next.id || '').trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,48}$/.test(id)) {
+      try {
+        id = discover.makeId(new URL(next.homeUrl).hostname);
+      } catch (_) {
+        id = 'custom-forum';
+      }
+    }
+    if (getAdapter(id)) {
+      let n = 2;
+      while (getAdapter(`${id}-${n}`)) n += 1;
+      id = `${id}-${n}`;
+    }
+    next.id = id;
+    // 分区名跟随新 id（草稿里的分区名可能是按旧 id 算的）
+    delete next.partition;
+
+    saveUserAdapter(next);
+    adapters = getAdapters();
+    const adapter = getAdapter(id);
+    clearPageCache(adapter.id);
+    profileCache.delete(adapter.id);
+    return { ok: true, existed: false, entry: await adapterEntry(adapter) };
+  });
+
+  ipcMain.handle('forum:remove-adapter', async (_event, id) => {
+    const adapter = getAdapter(id);
+    if (!adapter) throw new Error('论坛不存在');
+    if (!adapter.custom) throw new Error('内置论坛不能删除');
+    removeUserAdapter(id);
+    adapters = getAdapters();
+    clearPageCache(id);
+    profileCache.delete(id);
+    const flags = readAuthFlags();
+    if (flags[id]) {
+      delete flags[id];
+      writeAuthFlags(flags);
+    }
+    try {
+      await adapterSession(adapter).clearStorageData({ storages: ['cookies'] });
+    } catch (_) {
+      // 清理失败不影响删除配置
+    }
+    return { ok: true };
   });
 
   ipcMain.handle('forum:auth-status', (_event, id) => isLoggedIn(id));

@@ -39,7 +39,7 @@ const checks = {
   '模糊匹配': /function fuzzyHit/.test(app),
   '过滤入口与计数': /id="searchInput"/.test(read('renderer/index.html')) && /searchCount/.test(app),
   '卡片登录按钮': /class="card-login"/.test(app) && /\.card-login \{/.test(css),
-  '卡片改为 div': /class="forum-card" role="button"/.test(app),
+  '卡片改为 div': /<div class="forum-card[^"]*" role="button"/.test(app),
   '顶栏层级-胶囊底色': /color-mix\(in srgb, var\(--forum\) 8%, var\(--surface\)\)/.test(css),
   '标签栏发丝线': /padding-top: 10px;\s*border-top: 1px solid var\(--line-soft\)/.test(css),
   // 本轮：顶栏字号对齐 / 置顶胶囊 / 楼主标记 / 下一页实线
@@ -259,6 +259,25 @@ const checks = {
   '更多回复覆盖全站': /adapter\.format === 'discourse'/.test(main) &&
     /adapter\.render === 'browser'[\s\S]{0,120}renderPage\(adapter, url, 'topic'\)/.test(main),
   '第 2 页不误删第一楼': /looksMain/.test(read('src/services/parser.js')) && /post1strow0/.test(read('src/services/parser.js')),
-  '回复一律追加不整页翻': /adapter\.id !== 'zhihu'/.test(app) && /loadMoreFloors\(more\)/.test(app)
+  '回复一律追加不整页翻': /adapter\.id !== 'zhihu'/.test(app) && /loadMoreFloors\(more\)/.test(app),
+  // 本轮：自定义添加论坛（Discourse / Discuz! / RSS）
+  '自定义论坛探测模块': /function tryDiscourse/.test(read('src/services/discover.js')) &&
+    /function buildDiscuzAdapter/.test(read('src/services/discover.js')),
+  '自定义论坛 RSS 解析': /function parseFeed/.test(read('src/services/feed.js')) &&
+    /function parseTopic/.test(read('src/services/feed.js')),
+  '主进程接入探测与增删': /ipcMain\.handle\('forum:discover'/.test(main) &&
+    /ipcMain\.handle\('forum:add-adapter'/.test(main) &&
+    /ipcMain\.handle\('forum:remove-adapter'/.test(main),
+  'feed 格式走订阅解析': /adapter\.format === 'feed'/.test(main) && /feed\.parseFeed\(/.test(main),
+  '自定义适配器可保存删除': /function saveUserAdapter/.test(read('src/adapters/index.js')) &&
+    /function removeUserAdapter/.test(read('src/adapters/index.js')),
+  '预加载暴露自定义接口': (() => {
+    const preload = read('src/preload.js');
+    return /discoverForum/.test(preload) && /addForum/.test(preload) && /removeForum/.test(preload);
+  })(),
+  '大厅添加论坛向导': /id="addModal"/.test(read('renderer/index.html')) &&
+    /function openAddModal/.test(app) && /function confirmAddForum/.test(app) && /class="hall-add"/.test(app),
+  '自定义卡片可移除': /class="card-del"/.test(app) && /\.card-del \{/.test(css),
+  '弹窗与添加按钮样式': /\.hall-add \{/.test(css) && /\.modal-card \{/.test(css)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

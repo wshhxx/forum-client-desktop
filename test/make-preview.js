@@ -91,6 +91,15 @@ const mock = `
         { id: 'recommend', label: '推荐', url: 'https://www.zhihu.com/recommend' },
         { id: 'daily', label: '日报', url: 'https://daily.zhihu.com/' }
       ])
+    },
+    {
+      id: 'custom-forum-example-org', name: '示例社区', color: '#6b7f8c', desc: '自定义添加的 Discourse 社区', logo: '', homeUrl: 'https://forum.example.org/latest',
+      authEnabled: true, loggedIn: false, custom: true,
+      tabs: tabs([
+        { id: 'latest', label: '最新', url: 'https://forum.example.org/latest' },
+        { id: 'hot', label: '热门', url: 'https://forum.example.org/hot' },
+        { id: 'dev', label: '开发', url: 'https://forum.example.org/c/dev/4' }
+      ])
     }
   ];
 
@@ -213,6 +222,48 @@ const mock = `
 
   window.forumApi = {
     list: async () => forums,
+    discoverForum: async (url) => ({
+      ok: true,
+      kind: 'discourse',
+      kindLabel: 'Discourse',
+      name: '示例社区',
+      host: 'forum.example.org',
+      adapter: {
+        enabled: true,
+        id: 'custom-forum-example-org',
+        name: '示例社区',
+        format: 'discourse',
+        homeUrl: 'https://forum.example.org/latest',
+        hosts: ['forum.example.org'],
+        tabs: [
+          { id: 'latest', label: '最新', url: 'https://forum.example.org/latest' },
+          { id: 'hot', label: '热门', url: 'https://forum.example.org/hot' },
+          { id: 'dev', label: '开发', url: 'https://forum.example.org/c/dev/4' }
+        ],
+        auth: { enabled: true }
+      }
+    }),
+    addForum: async ({ adapter, name }) => {
+      const entry = {
+        id: adapter.id,
+        name,
+        color: '',
+        desc: '',
+        logo: '',
+        homeUrl: adapter.homeUrl,
+        tabs: adapter.tabs,
+        authEnabled: Boolean(adapter.auth && adapter.auth.enabled),
+        loggedIn: false,
+        custom: true
+      };
+      if (!forums.some((item) => item.id === entry.id)) forums.push(entry);
+      return { ok: true, entry };
+    },
+    removeForum: async (id) => {
+      const index = forums.findIndex((item) => item.id === id);
+      if (index >= 0) forums.splice(index, 1);
+      return { ok: true };
+    },
     page: async ({ id, kind, url }) => {
       if (id === 'zhihu') {
         const link = String(url || '');
@@ -511,6 +562,17 @@ ${mock}<script src="../renderer/app.js"></script>
           var r = c.getBoundingClientRect();
           return Math.round(r.height) + '@' + Math.round(r.top);
         }).join(' ');
+      }
+      if (view === 'add' || view === 'add-result') {
+        var addBtn = document.querySelector('.hall-add');
+        if (addBtn) addBtn.click();
+        if (view === 'add-result') {
+          setTimeout(function () {
+            var input = document.getElementById('addUrl');
+            input.value = 'https://forum.example.org';
+            document.getElementById('addForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+          }, 160);
+        }
       }
     }, 600);
   })();

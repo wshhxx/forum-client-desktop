@@ -1,8 +1,8 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { app } = require('electron');
 
 const builtin = [
   require('./v2ex'),
@@ -12,10 +12,24 @@ const builtin = [
   require('./linuxdo'),
   require('./zhihu')
 ];
+const BUILTIN_IDS = new Set(builtin.map((item) => item.id));
 let cache = null;
 
+// 用户数据目录：Electron 里走 app.getPath('userData')；
+// 单测等无 Electron 环境用 FC_USER_DATA 指定，避免依赖 app 模块。
+function userDataDir() {
+  if (process.env.FC_USER_DATA) return process.env.FC_USER_DATA;
+  try {
+    const { app } = require('electron');
+    if (app && typeof app.getPath === 'function') return app.getPath('userData');
+  } catch (_) {
+    // 忽略
+  }
+  return path.join(os.tmpdir(), 'forum-client-data');
+}
+
 function userDir() {
-  return path.join(app.getPath('userData'), 'adapters');
+  return path.join(userDataDir(), 'adapters');
 }
 
 // 首次启动时把示例配置放到用户目录，供“添加论坛”按钮直接打开。
@@ -104,6 +118,8 @@ function normalize(raw) {
             cookiePattern: raw.auth.cookiePattern || '',
             // Cookie 值命中该正则视为游客（如 NGA 的 guestXXXX）
             cookieReject: raw.auth.cookieReject || '',
+            // 登录 Cookie 的最短长度（过滤空值/占位值）
+            cookieMinLength: Number(raw.auth.cookieMinLength) || 0,
             // 登录态以页面为准：{ url, loggedIn, loggedOut } 均为正则字符串
             verify:
               raw.auth.verify && raw.auth.verify.url
@@ -132,6 +148,10 @@ function normalize(raw) {
           }
         : null,
     authWallMessage: typeof raw.authWallMessage === 'string' ? raw.authWallMessage : '',
+    loginSize:
+      raw.loginSize && typeof raw.loginSize === 'object'
+        ? { width: Number(raw.loginSize.width) || 0, height: Number(raw.loginSize.height) || 0 }
+        : null,
     partition: raw.partition || `persist:forum-${raw.id}`
   };
 }
@@ -154,10 +174,13 @@ function loadJsonAdapters(dir) {
 function getAdapters() {
   if (cache) return cache;
   const map = new Map();
+  const userAdapters = loadJsonAdapters(userDir()).map((adapter) =>
+    Object.assign(adapter, { custom: true })
+  );
   const sources = [
     ...builtin,
     ...loadJsonAdapters(path.join(__dirname, '../../config/adapters')),
-    ...loadJsonAdapters(userDir())
+    ...userAdapters
   ];
   for (const adapter of sources) {
     if (adapter && !map.has(adapter.id)) map.set(adapter.id, adapter);
@@ -170,4 +193,61 @@ function getAdapter(id) {
   return getAdapters().find((adapter) => adapter.id === id) || null;
 }
 
-module.exports = { getAdapters, getAdapter, ensureUserAdaptersDir, userDir };
+// 保存/删除自定义论坛后清缓存，下一次 getAdapters 就会重新读用户目录。
+function reloadAdapters() {
+  cache = null;
+}
+
+function isBuiltinId(id) {
+  return BUILTIN_IDS.has(String(id || ''));
+}
+
+// 保存一份自定义适配器到用户目录（同 id 覆盖）。内置论坛禁止覆盖。
+function saveUserAdapter(raw) {
+  const adapter = normalize(raw);
+  if (!adapter) throw new Error('论坛配置不完整（至少需要 id、name、homeUrl）');
+  if (isBuiltinId(adapter.id)) throw new Error('不能覆盖内置论坛');
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,48}$/.test(adapter.id)) throw new Error('论坛标识只能包含字母、数字、短横线和下划线');
+
+  const dir = userDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const out = Object.assign({}, adapter);
+  delete out.custom;
+  fs.writeFileSync(path.join(dir, `${adapter.id}.json`), `${JSON.stringify(out, null, 2)}\n`, 'utf8');
+  reloadAdapters();
+  return adapter;
+}
+
+// 删除自定义适配器：按 id 扫描用户目录里的 JSON 文件（文件名不一定等于 id）。
+function removeUserAdapter(id) {
+  if (isBuiltinId(id)) throw new Error('内置论坛不能删除');
+  const dir = userDir();
+  if (!fs.existsSync(dir)) return false;
+  let removed = false;
+  for (const file of fs.readdirSync(dir)) {
+    if (!file.endsWith('.json')) continue;
+    const full = path.join(dir, file);
+    try {
+      const raw = JSON.parse(fs.readFileSync(full, 'utf8'));
+      if (raw && String(raw.id) === String(id)) {
+        fs.unlinkSync(full);
+        removed = true;
+      }
+    } catch (_) {
+      // 损坏的配置跳过
+    }
+  }
+  if (removed) reloadAdapters();
+  return removed;
+}
+
+module.exports = {
+  getAdapters,
+  getAdapter,
+  ensureUserAdaptersDir,
+  userDir,
+  reloadAdapters,
+  saveUserAdapter,
+  removeUserAdapter,
+  isBuiltinId
+};

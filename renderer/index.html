@@ -168,6 +168,43 @@
       </div>
     </div>
 
+    <!-- 添加自定义论坛：输入网址 → 自动识别 → 命名后保存 -->
+    <div id="addModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+      <div class="modal-mask" data-close="1"></div>
+      <div class="modal-card">
+        <div class="modal-head">
+          <strong id="addTitle">添加论坛</strong>
+          <button id="addClose" class="modal-x" type="button" title="关闭 (Esc)" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <p class="add-tip">输入论坛首页或板块地址，自动识别 Discourse、Discuz!（含 Discuz! X）；也可以填任意 RSS / Atom 订阅源或 RSSHub 路由。</p>
+        <form id="addForm" class="add-form" autocomplete="off">
+          <input id="addUrl" class="add-input" type="text" placeholder="例如 https://forum.example.com" spellcheck="false" aria-label="论坛网址" />
+          <button id="addSubmit" class="add-btn primary" type="submit">识别</button>
+        </form>
+        <div id="addStatus" class="add-status" role="status" aria-live="polite"></div>
+        <div id="addResult" class="add-result hidden">
+          <div class="add-row">
+            <span class="add-key">类型</span>
+            <span id="addKind" class="add-kind"></span>
+          </div>
+          <div class="add-row">
+            <span class="add-key">地址</span>
+            <span id="addDetail" class="add-detail"></span>
+          </div>
+          <label class="add-row add-name-row">
+            <span class="add-key">名称</span>
+            <input id="addName" class="add-input" type="text" maxlength="24" spellcheck="false" aria-label="论坛名称" />
+          </label>
+          <div class="add-actions">
+            <button id="addCancel" class="add-btn" type="button">取消</button>
+            <button id="addConfirm" class="add-btn primary" type="button">添加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 正文大图：点图片进来，点任意处或按 Esc 退出 -->
     <div id="lightbox" class="viewer hidden" role="dialog" aria-modal="true" aria-label="查看大图">
       <img id="lightboxImg" alt="" />
