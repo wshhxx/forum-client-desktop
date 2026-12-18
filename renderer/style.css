@@ -5792,3 +5792,346 @@ html[data-theme='night'] .forum-card > .card-logo:has(> img[src*='hupu']) img {
 html[data-theme='night'] .forum-card > .card-logo:has(> img[src*='linuxdo']) img {
   filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.45));
 }
+
+/* ---- 1.1.37 多分辨率适配 ---------------------------------------------------
+   参考视口：760（最小窗口）到 3840（4K 100% 缩放）。
+   - ≤1023  紧凑：页边距收窄，大厅从 2 列起排，顶栏在 760 宽也不挤
+   - 1024–1439 标准：原设计基准
+   - ≥1440  宽屏：大厅加宽到 1120、固定三列
+   - ≥1800  大屏（1920 全屏）：卡片、图标、字号整体放一档，三列 400px
+   - ≥2200  2K：四列，正文基准 17px
+   - ≥3000  4K：五列，字号再放一档
+   - 高度 ≤800 矮屏：收紧纵向留白，720p 首屏能完整放下 3 行大厅卡片
+   位置放在文件末尾：覆盖前面同等优先级的固定尺寸，不改变标准断点的设计。 */
+
+/* ---- 紧凑（≤ 1023px，最小 760） ----------------------------------------- */
+@media (max-width: 1023px) {
+  #chrome {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .toolbar-row {
+    gap: 8px;
+  }
+  .page {
+    padding: 16px 16px 56px;
+  }
+  .hall {
+    padding-top: 18px;
+  }
+  .hall-head {
+    gap: 10px 12px;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+  }
+  .hall-title {
+    font-size: 26px;
+  }
+  .hall-sub {
+    font-size: 12.5px;
+  }
+  .hall-grid {
+    grid-template-columns: repeat(auto-fill, minmax(288px, 1fr));
+    gap: 12px;
+  }
+  .card-name {
+    font-size: 15.5px;
+  }
+}
+
+/* 760–920：顶栏让出空间给导航和账号，不换行、不裁切 */
+@media (max-width: 920px) {
+  #chrome {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .toolbar-row {
+    gap: 6px;
+  }
+  .history,
+  .actions {
+    gap: 0;
+  }
+  .forum-btn {
+    min-width: 104px;
+    max-width: 150px;
+    padding: 0 8px 0 9px;
+    gap: 5px;
+  }
+  .forum-dot {
+    width: 7px;
+    height: 7px;
+  }
+  .account-btn {
+    padding: 0 6px 0 4px;
+    gap: 4px;
+  }
+  .account-name,
+  .account-caret {
+    display: none;
+  }
+  .divider {
+    margin: 0 3px;
+  }
+  .hall-btn {
+    padding: 0 6px;
+  }
+  .update-chip {
+    padding: 0 8px 0 7px;
+  }
+  .tabbar {
+    gap: 8px;
+  }
+  .tab {
+    padding: 0 10px;
+  }
+  .unread-chip {
+    padding: 0 9px;
+  }
+}
+
+/* ---- 宽屏（≥ 1440px） ---------------------------------------------------- */
+@media (min-width: 1440px) {
+  .hall {
+    max-width: 1168px;
+    padding-top: 28px;
+  }
+  .hall-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+/* ---- 大屏（≥ 1800px，1920 全屏）：整体放一档 ----------------------------- */
+@media (min-width: 1800px) {
+  .page {
+    max-width: 1400px;
+  }
+  .hall {
+    max-width: 1288px;
+    padding-top: 32px;
+  }
+  .hall-head {
+    padding-bottom: 20px;
+    margin-bottom: 24px;
+  }
+  .hall-title {
+    font-size: 32px;
+  }
+  .hall-sub {
+    font-size: 13.5px;
+  }
+  .hall-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .forum-card {
+    grid-template-columns: minmax(0, 1fr) 128px;
+    column-gap: 16px;
+    min-height: 184px;
+    padding: 22px 22px 16px;
+  }
+  .forum-card > .card-logo,
+  .forum-card > .card-logo.custom-icon,
+  .forum-card > .card-logo:has(> img) {
+    width: 128px !important;
+    height: 76px !important;
+  }
+  .forum-card > .card-logo img[src*='zhihu'],
+  .forum-card > .card-logo img[src*='linuxdo'],
+  .forum-card > .card-logo img[src*='hupu'] {
+    height: 76px !important;
+  }
+  .forum-card > .card-logo:has(> img[src*='v2ex']) img,
+  .forum-card > .card-logo:has(> img[src*='4d4y']) img,
+  .forum-card > .card-logo:has(> img[src*='nga']) img {
+    width: 118px !important;
+    max-height: 72px !important;
+  }
+  .forum-card > .card-logo.custom-icon {
+    width: 76px !important;
+    height: 76px !important;
+    border-radius: 19px !important;
+  }
+  .forum-card > .card-mark,
+  .forum-card > .card-mark.custom-mark {
+    width: 76px !important;
+    height: 76px !important;
+    border-radius: 19px;
+    font-size: 32px;
+  }
+  .card-name {
+    font-size: 17px;
+  }
+  .card-host {
+    font-size: 12.5px;
+  }
+  .card-desc {
+    font-size: 13.5px;
+  }
+  .card-foot {
+    font-size: 12.5px;
+  }
+  .row {
+    gap: 16px;
+    padding: 15px 18px;
+  }
+  .row-title {
+    font-size: 16px;
+  }
+  .row-meta {
+    font-size: 13px;
+  }
+  .node {
+    font-size: 12px;
+  }
+  .replies {
+    font-size: 13px;
+    padding: 4px 11px;
+  }
+  .detail-head h1 {
+    font-size: 29px;
+  }
+  .modal-card {
+    width: min(520px, 100%);
+  }
+  .settings-card {
+    width: min(600px, 100%);
+  }
+}
+
+/* ---- 2K（≥ 2200px） ------------------------------------------------------ */
+@media (min-width: 2200px) {
+  .page {
+    max-width: 1720px;
+  }
+  .hall {
+    max-width: 1648px;
+    padding-top: 36px;
+  }
+  .hall-title {
+    font-size: 34px;
+  }
+  .hall-sub {
+    font-size: 14px;
+  }
+  .hall-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .row {
+    padding: 16px 20px;
+  }
+  .row-title {
+    font-size: 16.5px;
+  }
+  .row-meta {
+    font-size: 13.5px;
+  }
+  .detail-head h1 {
+    font-size: 30px;
+  }
+  .article {
+    font-size: calc(17px * var(--read-font-scale, 1));
+  }
+  .reply-content {
+    font-size: calc(15.5px * var(--read-font-scale, 1));
+  }
+  .settings-card {
+    width: min(620px, 100%);
+  }
+}
+
+/* ---- 4K（≥ 3000px，100% 缩放） ------------------------------------------- */
+@media (min-width: 3000px) {
+  .page {
+    max-width: 2200px;
+  }
+  .hall {
+    max-width: 2086px;
+    padding-top: 40px;
+  }
+  .hall-title {
+    font-size: 38px;
+  }
+  .hall-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 22px;
+  }
+  .card-name {
+    font-size: 18px;
+  }
+  .card-host {
+    font-size: 13px;
+  }
+  .card-desc {
+    font-size: 14px;
+  }
+  .card-foot {
+    font-size: 13px;
+  }
+  .row {
+    gap: 18px;
+    padding: 18px 22px;
+  }
+  .row-title {
+    font-size: 18px;
+  }
+  .row-meta {
+    font-size: 14px;
+  }
+  .node {
+    font-size: 12.5px;
+  }
+  .replies {
+    font-size: 13.5px;
+  }
+  .detail-head h1 {
+    font-size: 32px;
+  }
+  .article {
+    font-size: calc(18px * var(--read-font-scale, 1));
+  }
+  .reply-content {
+    font-size: calc(16.5px * var(--read-font-scale, 1));
+  }
+}
+
+/* ---- 矮屏（高度 ≤ 800px，如 1280×720 / 1366×768） ------------------------ */
+@media (max-height: 800px) {
+  .page {
+    padding-top: 14px;
+    padding-bottom: 44px;
+  }
+  .hall {
+    padding-top: 14px;
+  }
+  .hall-head {
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+  .hall-title {
+    font-size: 26px;
+  }
+  .hall-grid {
+    row-gap: 12px;
+  }
+  .tabbar {
+    padding-top: 4px;
+    padding-bottom: 8px;
+  }
+  .row {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+  .detail-head {
+    padding: 14px 0 16px;
+  }
+  .detail-head h1 {
+    margin-bottom: 10px;
+    font-size: 25px;
+  }
+  .article {
+    padding-top: 18px;
+  }
+}

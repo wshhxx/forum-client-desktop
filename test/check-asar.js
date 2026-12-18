@@ -346,6 +346,17 @@ const checks = {
     /<span class="card-name"><span class="card-name-text">/.test(app),
   '图标右侧对齐、虎扑不动其余左移': /\.forum-card > \.card-logo:not\(:has\(> img\[src\*='hupu'\]\)\) \{ translate: -10px 0; \}/.test(css) &&
     /width: 110px !important;/.test(css) && /\.forum-card::after \{ display: none; \}/.test(css) &&
-    /\.forum-card > \.card-mark,[\s\S]*?translate: -10px 0;/.test(css)
+    /\.forum-card > \.card-mark,[\s\S]*?translate: -10px 0;/.test(css),
+  // 本轮：多分辨率适配（760 最小窗口 ~ 4K）
+  '多分辨率断点齐全': /@media \(max-width: 1023px\)/.test(css) && /@media \(max-width: 920px\)/.test(css) &&
+    /@media \(min-width: 1440px\)[\s\S]*?\.hall-grid \{[\s\S]*?repeat\(3, minmax\(0, 1fr\)\)/.test(css) &&
+    /@media \(min-width: 1800px\)/.test(css) && /@media \(min-width: 2200px\)/.test(css) &&
+    /@media \(min-width: 3000px\)/.test(css) && /@media \(max-height: 800px\)/.test(css),
+  '大屏卡片放大与多列栅格': /@media \(min-width: 1800px\)[\s\S]*?min-height: 184px/.test(css) &&
+    /@media \(min-width: 1800px\)[\s\S]*?minmax\(0, 1fr\) 128px/.test(css) &&
+    /@media \(min-width: 2200px\)[\s\S]*?grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/.test(css) &&
+    /@media \(min-width: 3000px\)[\s\S]*?grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/.test(css),
+  '窄窗顶栏收紧不溢出': /@media \(max-width: 920px\)[\s\S]*?\.account-name,[\s\S]*?display: none/.test(css) &&
+    /@media \(max-width: 920px\)[\s\S]*?\.forum-btn \{[\s\S]*?max-width: 150px/.test(css)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);
