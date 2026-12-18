@@ -437,20 +437,20 @@ const mock = `
     setTheme: () => {},
     onAuthChanged: () => {},
     // 自动更新：带 ?updater=1 才模拟「有新版本」，免得每张预览图都挂着胶囊
-    version: async () => '1.1.35',
+    version: async () => '1.1.36',
     checkUpdate: async () =>
       new URLSearchParams(location.search).get('updater') === '1'
         ? {
-            current: '1.1.35',
-            latest: '1.1.36',
+            current: '1.1.36',
+            latest: '1.1.37',
             hasUpdate: true,
             size: 104993623,
             source: 'github',
-            notes: '启动后自动检查更新并支持失败重试；设置里可以开关自动检查或手动检查更新。',
+            notes: '大厅卡片改成两栏排版：图标右侧完整陈列、不做渐隐，方形图标左移一点不贴边。',
             dir: 'C:/Users/demo/AppData/Roaming/forum-client/updates'
           }
-        : { current: '1.1.35', latest: '1.1.35', hasUpdate: false },
-    installUpdate: async () => ({ ok: true, version: '1.1.36' }),
+        : { current: '1.1.36', latest: '1.1.36', hasUpdate: false },
+    installUpdate: async () => ({ ok: true, version: '1.1.37' }),
     onUpdateFound: () => {},
     onUpdateProgress: () => {}
   };

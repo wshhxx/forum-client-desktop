@@ -338,6 +338,14 @@ const checks = {
   '设置里管理自定义论坛图标': /id="setCustomList"/.test(read('renderer/index.html')) && /id="setCustomHint"/.test(read('renderer/index.html')) &&
     /function renderSettingsCustomList/.test(app) && /\.set-custom-row \{/.test(css) && /\.set-icon-btn \{/.test(css),
   '自定义图标 App 式方形展示': /\.card-logo\.custom-icon \{[\s\S]*?width: 36px/.test(css) &&
-    /\.card-mark,[\s\S]*?linear-gradient/.test(css) && /\.fp-mark\.fp-logo \{/.test(css) && /\.fp-mark\.fp-letter \{/.test(css)
+    /\.card-mark,[\s\S]*?linear-gradient/.test(css) && /\.fp-mark\.fp-logo \{/.test(css) && /\.fp-mark\.fp-letter \{/.test(css),
+  // 本轮：大厅卡片两栏网格排版（图标右侧完整陈列、不渐隐、除虎扑外左移 10px、「最近」进标题行）
+  '大厅卡片两栏网格排版': /grid-template-columns: minmax\(0, 1fr\) 120px/.test(css) &&
+    /\.card-name-text \{/.test(css) && /\.forum-card \.card-recent \{/.test(css) &&
+    /\.forum-card \.card-recent \{[\s\S]*?position: static/.test(css) &&
+    /<span class="card-name"><span class="card-name-text">/.test(app),
+  '图标右侧对齐、虎扑不动其余左移': /\.forum-card > \.card-logo:not\(:has\(> img\[src\*='hupu'\]\)\) \{ translate: -10px 0; \}/.test(css) &&
+    /width: 110px !important;/.test(css) && /\.forum-card::after \{ display: none; \}/.test(css) &&
+    /\.forum-card > \.card-mark,[\s\S]*?translate: -10px 0;/.test(css)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

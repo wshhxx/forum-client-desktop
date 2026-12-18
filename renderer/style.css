@@ -5621,3 +5621,174 @@ html[data-theme='night'] .fp-mark.fp-logo {
   opacity: 0.55;
   cursor: default;
 }
+
+/* ---- 1.1.36 大厅卡片：图标右侧陈列 + 两栏网格排版 ----------------------- */
+/* 图标不再垫在文字下面、不做渐隐；卡片改成「左侧文字 / 右侧图标」两栏网格：
+   文字列 1fr、图标列固定 120px。图标统一在文字区垂直居中（上下位置不动），
+   除虎扑外整体左移 10px，让方形图标不贴右边缘；底部信息条通栏，
+   各行卡片高度统一 174px、分隔线在同一行内对齐。 */
+.forum-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  grid-template-rows: auto auto minmax(38px, auto) 1fr;
+  column-gap: 14px;
+  row-gap: 0;
+  min-height: 174px;
+  padding: 18px 18px 14px;
+  isolation: isolate;
+}
+.forum-card::after { display: none; }
+
+/* 文字列 */
+.forum-card > .card-name {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.card-name-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forum-card > .card-host {
+  grid-column: 1;
+  grid-row: 2;
+  margin-top: 2px;
+}
+.forum-card > .card-desc {
+  grid-column: 1;
+  grid-row: 3;
+  margin-top: 9px;
+  text-wrap: pretty;
+}
+.forum-card > .card-foot {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  align-self: end;
+  margin-top: 14px;
+}
+/* “最近”标签跟着标题走：挪到标题行内，不再压在右上角图标上 */
+.forum-card .card-recent {
+  position: static;
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* 图标列：统一 120 × 72 的展示格，右对齐、在文字区垂直居中 */
+.forum-card > .card-logo,
+.forum-card > .card-logo.custom-icon,
+.forum-card > .card-logo:has(> img) {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 120px !important;
+  height: 72px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  pointer-events: none;
+  transition: transform 240ms var(--ease);
+}
+/* 除虎扑外整体左移 10px：方形图标离右边缘远一点，字标左缘不动、右缘内收 */
+.forum-card > .card-logo:not(:has(> img[src*='hupu'])) { translate: -10px 0; }
+.forum-card:hover > .card-logo { transform: scale(1.035); }
+
+.forum-card > .card-logo img {
+  display: block;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  border-radius: 0 !important;
+  object-fit: contain;
+}
+/* 方形 App 图标：统一 72px 高 */
+.forum-card > .card-logo img[src*='zhihu'],
+.forum-card > .card-logo img[src*='linuxdo'],
+.forum-card > .card-logo img[src*='hupu'] {
+  height: 72px !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+.forum-card > .card-logo img[src*='zhihu'] { border-radius: 16px !important; }
+.forum-card > .card-logo img[src*='linuxdo'] {
+  border-radius: 50% !important;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.16));
+}
+/* 宽字标：110px 宽，在 120px 栏内右对齐 */
+.forum-card > .card-logo:has(> img[src*='v2ex']) img,
+.forum-card > .card-logo:has(> img[src*='4d4y']) img,
+.forum-card > .card-logo:has(> img[src*='nga']) img {
+  width: 110px !important;
+  height: auto !important;
+  max-height: 68px !important;
+}
+.forum-card > .card-logo:has(> img[src*='4d4y']) img { border-radius: 10px !important; }
+
+/* 自定义论坛图标：白色圆角 App 图标底板 */
+.forum-card > .card-logo.custom-icon {
+  width: 72px !important;
+  height: 72px !important;
+  margin-left: auto !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 6px 16px rgba(0, 0, 0, 0.10) !important;
+  overflow: hidden !important;
+}
+.forum-card > .card-logo.custom-icon img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+}
+html[data-theme='night'] .forum-card > .card-logo.custom-icon {
+  background: #fff !important;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* 首字兜底砖：和方形图标同尺寸同圆角，同样左移 10px */
+.forum-card > .card-mark,
+.forum-card > .card-mark.custom-mark {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  justify-self: end;
+  width: 72px !important;
+  height: 72px !important;
+  margin: 0 !important;
+  border-radius: 18px;
+  font-size: 30px;
+  pointer-events: none;
+  translate: -10px 0;
+  transition: transform 240ms var(--ease);
+}
+.forum-card:hover > .card-mark { transform: scale(1.035); }
+
+/* 夜间：透明底深色字标反相提亮 */
+html[data-theme='night'] .forum-card > .card-logo:has(> img[src*='v2ex']) img,
+html[data-theme='night'] .forum-card > .card-logo:has(> img[src*='nga']) img,
+html[data-theme='night'] .forum-card > .card-logo:has(> img[src*='hupu']) img {
+  filter: invert(1) hue-rotate(180deg);
+}
+html[data-theme='night'] .forum-card > .card-logo:has(> img[src*='linuxdo']) img {
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.45));
+}

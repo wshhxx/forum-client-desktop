@@ -1150,13 +1150,12 @@ function renderHall() {
       // draggable 让大厅顺序可以自己排，松手即存。
       return `
       <div class="forum-card${custom ? ' custom' : ''}" role="button" tabindex="0" draggable="true" data-forum-id="${escapeHtml(item.id)}" style="--card-color:${escapeHtml(forumColor(item))}">
-        ${recent ? '<span class="card-recent">最近</span>' : ''}
         ${
           item.logo
             ? `<span class="card-logo${custom ? ' custom-icon' : ''}"><img src="${escapeHtml(item.logo)}" alt="${escapeHtml(item.name)}" draggable="false" /></span>`
             : `<span class="card-mark${custom ? ' custom-mark' : ''}">${escapeHtml(markOf(item.name))}</span>`
         }
-        <span class="card-name">${escapeHtml(item.name)}</span>
+        <span class="card-name"><span class="card-name-text">${escapeHtml(item.name)}</span>${recent ? '<span class="card-recent">最近</span>' : ''}</span>
         <span class="card-host">${escapeHtml(hostOf(item.homeUrl))}</span>
         ${item.desc ? `<span class="card-desc">${escapeHtml(item.desc)}</span>` : ''}
         <span class="card-foot">
