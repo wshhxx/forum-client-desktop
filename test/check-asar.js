@@ -329,6 +329,15 @@ const checks = {
     /--range-pct/.test(css) && /function syncRangeFill/.test(app),
   'Windows 一体式标题栏': /titleBarStyle: 'hidden'/.test(main) && /titleBarOverlay/.test(main) &&
     /setTitleBarOverlay/.test(main) && /integratedChrome/.test(read('src/preload.js')) &&
-    /native-chrome/.test(app) && /\.native-chrome \.toolbar-row/.test(css)
+    /native-chrome/.test(app) && /\.native-chrome \.toolbar-row/.test(css),
+  // 本轮：自定义论坛图标优化（启动补齐 / 重新抓取 / 选本地图片 / App 图标式展示）
+  '自定义论坛图标自动补齐与刷新': /function fetchCustomLogo/.test(main) && /function backfillCustomLogos/.test(main) &&
+    /ipcMain\.handle\('forum:refresh-icon'/.test(main) && /ipcMain\.handle\('forum:choose-icon'/.test(main) &&
+    /refreshForumIcon/.test(read('src/preload.js')) && /onAdapterUpdated/.test(read('src/preload.js')) &&
+    /function updateCustomIcon/.test(app),
+  '设置里管理自定义论坛图标': /id="setCustomList"/.test(read('renderer/index.html')) && /id="setCustomHint"/.test(read('renderer/index.html')) &&
+    /function renderSettingsCustomList/.test(app) && /\.set-custom-row \{/.test(css) && /\.set-icon-btn \{/.test(css),
+  '自定义图标 App 式方形展示': /\.card-logo\.custom-icon \{[\s\S]*?width: 36px/.test(css) &&
+    /\.card-mark,[\s\S]*?linear-gradient/.test(css) && /\.fp-mark\.fp-logo \{/.test(css) && /\.fp-mark\.fp-letter \{/.test(css)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

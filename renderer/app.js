@@ -83,6 +83,8 @@ const ui = {
   setAppVer: $('setAppVer'),
   setBuiltinHint: $('setBuiltinHint'),
   setHiddenList: $('setHiddenList'),
+  setCustomHint: $('setCustomHint'),
+  setCustomList: $('setCustomList'),
   setStatus: $('setStatus'),
   setReadWidth: $('setReadWidth'),
   setReadWidthVal: $('setReadWidthVal'),
@@ -998,7 +1000,7 @@ function renderPanelList(query = '') {
       return `
       <button class="fp-item${index === panelIndex ? ' active' : ''}" type="button" role="menuitem" data-forum-id="${escapeHtml(item.id)}" style="--item-color:${escapeHtml(forumColor(item))}">
         <span class="fp-mark${
-          item.custom && item.logo ? ' fp-logo' : ''
+          item.custom ? (item.logo ? ' fp-logo' : ' fp-letter') : ''
         }">${
           item.custom && item.logo
             ? `<img src="${escapeHtml(item.logo)}" alt="" draggable="false" />`
@@ -1152,7 +1154,7 @@ function renderHall() {
         ${
           item.logo
             ? `<span class="card-logo${custom ? ' custom-icon' : ''}"><img src="${escapeHtml(item.logo)}" alt="${escapeHtml(item.name)}" draggable="false" /></span>`
-            : `<span class="card-mark">${escapeHtml(markOf(item.name))}</span>`
+            : `<span class="card-mark${custom ? ' custom-mark' : ''}">${escapeHtml(markOf(item.name))}</span>`
         }
         <span class="card-name">${escapeHtml(item.name)}</span>
         <span class="card-host">${escapeHtml(hostOf(item.homeUrl))}</span>
@@ -1372,8 +1374,86 @@ function applyReadingPrefs() {
   root.style.setProperty('--read-font-scale', String(safeFont / 100));
 }
 
+// 自定义论坛图标里正在处理的那一项（"论坛id:动作"），用来禁用按钮并显示「抓取中…」
+let iconBusy = '';
+
+function renderSettingsCustomList() {
+  if (!ui.setCustomList || !ui.setCustomHint) return;
+  const custom = adapters.filter((item) => item.custom);
+  if (!custom.length) {
+    ui.setCustomHint.textContent =
+      '还没有自定义论坛。在大厅点「添加论坛」添加后，会自动抓取站点图标；也可以回来后在这里重新抓取或换一张本地图片。';
+    ui.setCustomList.innerHTML = '';
+    return;
+  }
+  ui.setCustomHint.textContent =
+    '图标会从站点的 apple-touch-icon / favicon 自动抓取并保存在本地；觉得不好看可以重新抓取，或选一张本地图片（建议正方形）。';
+  ui.setCustomList.innerHTML = custom
+    .map((item) => {
+      const busyAct = iconBusy.startsWith(`${item.id}:`) ? iconBusy.slice(item.id.length + 1) : '';
+      const busy = Boolean(busyAct);
+      return `
+      <div class="set-custom-row" data-custom-id="${escapeHtml(item.id)}">
+        <span class="set-custom-icon${item.logo ? ' has-logo' : ''}" style="--item-color:${escapeHtml(forumColor(item))}">
+          ${item.logo ? `<img src="${escapeHtml(item.logo)}" alt="" draggable="false" />` : escapeHtml(markOf(item.name))}
+        </span>
+        <span class="set-custom-info">
+          <span class="set-custom-name">${escapeHtml(item.name)}</span>
+          <span class="set-custom-host">${escapeHtml(hostOf(item.homeUrl))}</span>
+        </span>
+        <span class="set-custom-acts">
+          <button class="set-icon-btn" type="button" data-icon-act="refresh" data-id="${escapeHtml(item.id)}"${busy ? ' disabled' : ''}>${
+            busyAct === 'refresh' ? '抓取中…' : '重新抓取'
+          }</button>
+          <button class="set-icon-btn" type="button" data-icon-act="choose" data-id="${escapeHtml(item.id)}"${busy ? ' disabled' : ''}>选择图片…</button>
+        </span>
+      </div>`;
+    })
+    .join('');
+}
+
+// 设置里点「重新抓取」/「选择图片」：主进程更新配置并回传新图标，界面就地换掉
+async function updateCustomIcon(id, act) {
+  const target = adapters.find((item) => item.id === id);
+  if (!target || iconBusy) return;
+  iconBusy = `${id}:${act}`;
+  ui.setStatus.textContent = act === 'refresh' ? `正在抓取「${target.name}」的站点图标…` : '';
+  ui.setStatus.className = 'add-status';
+  renderSettingsCustomList();
+  try {
+    const res =
+      act === 'refresh'
+        ? await window.forumApi.refreshForumIcon(id)
+        : await window.forumApi.chooseForumIcon(id);
+    iconBusy = '';
+    if (!res || res.canceled) {
+      renderSettingsCustomList();
+      ui.setStatus.textContent = '';
+      return;
+    }
+    if (res.ok) {
+      if (typeof res.logo === 'string') target.logo = res.logo;
+      if (typeof res.color === 'string' && res.color) target.color = res.color;
+      if (inHall) renderHall();
+      if (!ui.forumPanel.classList.contains('hidden')) renderPanelList(ui.fpInput.value || '');
+      renderSettingsCustomList();
+      ui.setStatus.textContent =
+        act === 'refresh' ? `已更新「${target.name}」的站点图标。` : `已更换「${target.name}」的图标。`;
+      ui.setStatus.className = 'add-status';
+    } else {
+      renderSettingsCustomList();
+    }
+  } catch (error) {
+    iconBusy = '';
+    renderSettingsCustomList();
+    ui.setStatus.textContent = friendlyError(error);
+    ui.setStatus.className = 'add-status err';
+  }
+}
+
 function applySettingsUI() {
   applyReadingPrefs();
+  renderSettingsCustomList();
   const on = appSettings.linuxdoBuiltinProxy !== false;
   ui.setLinuxdoProxy.setAttribute('aria-checked', String(on));
   ui.setLinuxdoProxy.classList.toggle('on', on);
@@ -3116,6 +3196,11 @@ function bindEvents() {
     const btn = event.target.closest('.set-restore-one');
     if (btn) restoreHiddenForums([btn.dataset.restoreId]);
   });
+  ui.setCustomList.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-icon-act]');
+    if (!btn || btn.disabled) return;
+    updateCustomIcon(btn.dataset.id, btn.dataset.iconAct);
+  });
 
   // 板块管理弹窗：入口按钮 + 勾选显示 / 上移下移 / 添加 / 删除 / 恢复默认
   ui.tabManageBtn.addEventListener('click', openTabsModal);
@@ -3968,6 +4053,21 @@ function setupUpdater() {
   }
 }
 
+// 主进程在后台补齐/刷新自定义论坛图标后，就地更新内存数据与界面
+function setupAdapterUpdates() {
+  if (!window.forumApi || typeof window.forumApi.onAdapterUpdated !== 'function') return;
+  window.forumApi.onAdapterUpdated((patch) => {
+    if (!patch || !patch.id) return;
+    const target = adapters.find((item) => item.id === patch.id);
+    if (!target) return;
+    if (typeof patch.logo === 'string') target.logo = patch.logo;
+    if (typeof patch.color === 'string' && patch.color) target.color = patch.color;
+    if (inHall) renderHall();
+    if (!ui.forumPanel.classList.contains('hidden')) renderPanelList(ui.fpInput.value || '');
+    if (ui.settingsModal && !ui.settingsModal.classList.contains('hidden')) renderSettingsCustomList();
+  });
+}
+
 async function init() {
   // 一体式标题栏（Windows titleBarOverlay）：给窗口控制键让出右上角
   if (window.forumApi && window.forumApi.integratedChrome) {
@@ -3977,6 +4077,7 @@ async function init() {
   applyTheme(localStorage.getItem(THEME_KEY) || 'apple', false);
   bindEvents();
   setupUpdater();
+  setupAdapterUpdates();
 
   window.forumApi.onAuthChanged((payload) => {
     // 大厅没有“当前论坛”，但卡片上的登录状态要跟着变

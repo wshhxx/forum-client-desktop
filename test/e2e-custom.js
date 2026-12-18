@@ -7,7 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, dialog, nativeImage } = require('electron');
 
 if (process.env.FC_SOFT_GL) {
   app.commandLine.appendSwitch('disable-gpu');
@@ -89,6 +89,29 @@ function runInPage(win, script) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
 
+  // 预置一个「老版本添加、配置里没有图标」的自定义论坛，验证启动后的后台补图标
+  const backfillId = 'custom-backfill-test';
+  const backfillFile = path.join(temp, 'adapters', `${backfillId}.json`);
+  fs.mkdirSync(path.dirname(backfillFile), { recursive: true });
+  fs.writeFileSync(
+    backfillFile,
+    `${JSON.stringify(
+      {
+        id: backfillId,
+        name: '启动补图标测试',
+        baseUrl: base,
+        homeUrl: `${base}/legacy`,
+        topicPath: '/t/',
+        format: 'discourse',
+        logo: '',
+        tabs: [{ id: 'latest', label: '最新', url: `${base}/legacy` }]
+      },
+      null,
+      2
+    )}\n`,
+    'utf8'
+  );
+
   require('../src/main.js');
 
   await app.whenReady();
@@ -110,12 +133,38 @@ function runInPage(win, script) {
   }
   await sleep(600);
 
-  // 1) 探测 + 添加 + 列表/详情加载
+  // 0) 等后台补图标：窗口出现约 2.2 秒后会把「启动补图标测试」的 logo 抓下来写回配置
+  let backfillEntry = null;
+  for (let i = 0; i < 80; i += 1) {
+    const list = await runInPage(win, 'window.forumApi.list()');
+    backfillEntry = (list || []).find((item) => item.id === backfillId) || null;
+    if (backfillEntry && /^data:image\/png;base64,/.test(backfillEntry.logo || '')) break;
+    await sleep(250);
+  }
+  let backfillOnDisk = null;
+  try {
+    backfillOnDisk = JSON.parse(fs.readFileSync(backfillFile, 'utf8'));
+  } catch (_) {
+    backfillOnDisk = null;
+  }
+
+  // 让「选择图片」对话框直接返回夹具图片，避免测试弹系统窗口
+  const originalOpenDialog = dialog.showOpenDialog;
+  dialog.showOpenDialog = async () => ({
+    canceled: false,
+    filePaths: [path.join(__dirname, 'fixtures', 'icon-52pojie.png')]
+  });
+
+  // 1) 探测 + 添加 + 列表/详情加载 + 手动刷新图标 / 选本地图片
   const first = await runInPage(
     win,
     `(async () => {
+      const iconEvents = [];
+      window.forumApi.onAdapterUpdated((patch) => iconEvents.push(patch));
       const res = await window.forumApi.discoverForum(${JSON.stringify(`${base}/`)});
       const added = await window.forumApi.addForum({ adapter: res.adapter, name: '本地测试社区', iconUrls: res.iconUrls || [] });
+      const refreshed = await window.forumApi.refreshForumIcon(added.entry.id);
+      const chosen = await window.forumApi.chooseForumIcon(added.entry.id);
       const list = await window.forumApi.list();
       const entry = list.find((item) => item.id === added.entry.id);
       const page = await window.forumApi.page({ id: added.entry.id, url: entry.homeUrl, kind: 'list' });
@@ -130,6 +179,11 @@ function runInPage(win, script) {
         custom: added.entry.custom,
         authEnabled: added.entry.authEnabled,
         logo: added.entry.logo,
+        refreshedOk: Boolean(refreshed && refreshed.ok),
+        refreshedLogo: refreshed && refreshed.logo,
+        chosenOk: Boolean(chosen && chosen.ok),
+        chosenLogo: chosen && chosen.logo,
+        iconEvents: iconEvents.map((patch) => ({ id: patch.id, logo: patch.logo })),
         tabs: (entry.tabs || []).map((tab) => tab.label),
         listCount: page.items ? page.items.length : 0,
         firstTitle: row && row.title,
@@ -140,6 +194,7 @@ function runInPage(win, script) {
       };
     })()`
   );
+  dialog.showOpenDialog = originalOpenDialog;
   const savedFile = path.join(temp, 'adapters', `${first.adapterId}.json`);
   const fileAfterAdd = fs.existsSync(savedFile);
   let savedAdapter = null;
@@ -188,6 +243,9 @@ function runInPage(win, script) {
     settingsOnDisk = null;
   }
 
+  const chosenSize = first.chosenLogo
+    ? nativeImage.createFromDataURL(first.chosenLogo).getSize()
+    : { width: 0, height: 0 };
   const checks = {
     '识别为 Discourse': first.kind === 'discourse',
     '添加后进入列表且为自定义': first.custom === true && first.name === '本地测试社区',
@@ -199,6 +257,12 @@ function runInPage(win, script) {
     '详情正文与回复': /主帖内容/.test(first.topicContent) && first.replies === 1,
     '探测到站点图标与主题色': first.iconUrls.some((u) => u.endsWith('/icon.png')) && first.color === '#2b6cb0',
     '图标下载为 data URL 并入库': /^data:image\/png;base64,/.test(first.logo) && savedAdapter && /^data:image\/png;base64,/.test(savedAdapter.logo),
+    '老配置缺图标时启动后自动补齐': /^data:image\/png;base64,/.test((backfillEntry && backfillEntry.logo) || '') &&
+      backfillOnDisk && /^data:image\/png;base64,/.test(backfillOnDisk.logo || ''),
+    '手动重新抓取图标并通知界面': first.refreshedOk && /^data:image\/png;base64,/.test(first.refreshedLogo || '') &&
+      first.iconEvents.some((patch) => patch.id === first.adapterId && /^data:image\/png;base64,/.test(patch.logo || '')),
+    '选择本地图片缩成 128px PNG': first.chosenOk && /^data:image\/png;base64,/.test(first.chosenLogo || '') &&
+      chosenSize.width === 128 && chosenSize.height === 128,
     '删除自定义成功': second.removed === true && second.stillThere === false,
     '删除自定义后配置文件清掉': fileAfterRemove === false,
     '内置论坛可移除': second.v2exAfterHide === false && second.hiddenNames.includes('v2ex'),
@@ -211,7 +275,13 @@ function runInPage(win, script) {
     if (!pass) failed += 1;
     console.log(pass ? 'OK  ' : 'FAIL', name);
   }
-  console.log(JSON.stringify(first, null, 2));
+  console.log(JSON.stringify({
+    ...first,
+    logo: first.logo && `${first.logo.slice(0, 40)}... (${first.logo.length})`,
+    refreshedLogo: first.refreshedLogo && first.refreshedLogo.slice(0, 40) + '...',
+    chosenLogo: first.chosenLogo && first.chosenLogo.slice(0, 40) + '...',
+    iconEvents: first.iconEvents.map((patch) => ({ id: patch.id, logo: patch.logo && `${patch.logo.slice(0, 32)}...` }))
+  }, null, 2));
   console.log(`E2E ${Object.keys(checks).length - failed} pass, ${failed} fail`);
 
   try {

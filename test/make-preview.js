@@ -7,6 +7,9 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
+// 用真实站点图标（测试夹具）模拟抓取到的 52pojie / Chiphell 图标
+const icon52pojie = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'fixtures/icon-52pojie.png')).toString('base64')}`;
+const iconChiphell = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'fixtures/icon-chiphell.png')).toString('base64')}`;
 
 const mock = `
 <script>
@@ -101,6 +104,22 @@ const mock = `
         { id: 'latest', label: '最新', url: 'https://forum.example.org/latest' },
         { id: 'hot', label: '热门', url: 'https://forum.example.org/hot' },
         { id: 'dev', label: '开发', url: 'https://forum.example.org/c/dev/4' }
+      ])
+    },
+    {
+      id: 'custom-52pojie-cn', name: '吾爱破解', color: '#e60012', desc: '软件安全与逆向交流', logo: '${icon52pojie}', homeUrl: 'https://www.52pojie.cn/forum-23-1.html',
+      authEnabled: true, loggedIn: false, custom: true,
+      tabs: tabs([
+        { id: 'f23', label: '软件安全', url: 'https://www.52pojie.cn/forum-23-1.html' },
+        { id: 'f24', label: '逆向资源', url: 'https://www.52pojie.cn/forum-24-1.html' }
+      ])
+    },
+    {
+      id: 'custom-chiphell-com', name: 'Chiphell', color: '#a90000', desc: '分享与交流用户体验', logo: '${iconChiphell}', homeUrl: 'https://www.chiphell.com/forum-317-1.html',
+      authEnabled: true, loggedIn: false, custom: true,
+      tabs: tabs([
+        { id: 'f317', label: '快讯', url: 'https://www.chiphell.com/forum-317-1.html' },
+        { id: 'f62', label: '电脑讨论', url: 'https://www.chiphell.com/forum-62-1.html' }
       ])
     }
   ];
@@ -301,6 +320,12 @@ const mock = `
       hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
       builtins: builtinList
     }),
+    refreshForumIcon: async (id) => {
+      const item = forums.find((f) => f.id === id);
+      return { ok: true, id, logo: (item && item.logo) || siteIcon, color: (item && item.color) || '' };
+    },
+    chooseForumIcon: async () => ({ ok: false, canceled: true }),
+    onAdapterUpdated: () => {},
     page: async ({ id, kind, url }) => {
       if (id === 'zhihu') {
         const link = String(url || '');
@@ -412,20 +437,20 @@ const mock = `
     setTheme: () => {},
     onAuthChanged: () => {},
     // 自动更新：带 ?updater=1 才模拟「有新版本」，免得每张预览图都挂着胶囊
-    version: async () => '1.1.33',
+    version: async () => '1.1.35',
     checkUpdate: async () =>
       new URLSearchParams(location.search).get('updater') === '1'
         ? {
-            current: '1.1.33',
-            latest: '1.1.34',
+            current: '1.1.35',
+            latest: '1.1.36',
             hasUpdate: true,
             size: 104993623,
             source: 'github',
             notes: '启动后自动检查更新并支持失败重试；设置里可以开关自动检查或手动检查更新。',
             dir: 'C:/Users/demo/AppData/Roaming/forum-client/updates'
           }
-        : { current: '1.1.33', latest: '1.1.33', hasUpdate: false },
-    installUpdate: async () => ({ ok: true, version: '1.1.34' }),
+        : { current: '1.1.35', latest: '1.1.35', hasUpdate: false },
+    installUpdate: async () => ({ ok: true, version: '1.1.36' }),
     onUpdateFound: () => {},
     onUpdateProgress: () => {}
   };

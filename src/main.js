@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, ipcMain, shell, Menu, clipboard, session, screen, net, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, clipboard, session, screen, net, Tray, nativeImage, dialog } = require('electron');
 const {
   getAdapters,
   getAdapter,
@@ -975,6 +975,78 @@ function createTray() {
   }
 }
 
+// 站点图标的兜底候选：页面里没声明 rel=icon 时直接试根目录的大图标，再退 favicon.ico
+function originIconCandidates(pageUrl) {
+  const list = [];
+  try {
+    const origin = new URL(pageUrl).origin;
+    list.push(
+      `${origin}/apple-touch-icon.png`,
+      `${origin}/apple-touch-icon-precomposed.png`,
+      `${origin}/favicon.ico`
+    );
+  } catch (_) {
+    // 地址不合法时留空
+  }
+  return list;
+}
+
+// 抓一个自定义论坛的站点图标：先按页面声明（apple-touch-icon 优先、通常 180×180 最清晰），
+// 再退站点根目录候选。返回 data URL（断网也能显示）与站点主题色。
+async function fetchCustomLogo(adapter) {
+  const pageUrl = adapter.baseUrl || adapter.homeUrl;
+  const candidates = [];
+  let color = '';
+  try {
+    const info = await discover.discover(pageUrl);
+    if (info && Array.isArray(info.iconUrls)) candidates.push(...info.iconUrls);
+    if (info && info.adapter && info.adapter.color) color = info.adapter.color;
+  } catch (_) {
+    // 页面打不开也还能试根目录图标
+  }
+  candidates.push(...originIconCandidates(pageUrl));
+  const logo = await discover.fetchIconDataUrl(candidates, { timeout: 5000 });
+  return { logo: logo || '', color };
+}
+
+function adapterIconPayload(id) {
+  const next = getAdapter(id);
+  return { id: next.id, logo: next.logo || '', color: next.color || '' };
+}
+
+// 把新图标写回自定义论坛配置，并通知界面就地换图（不重载整页）
+function saveCustomLogo(id, patch) {
+  const adapter = getAdapter(id);
+  if (!adapter || !adapter.custom) throw new Error('只有自定义论坛可以更换图标');
+  const raw = Object.assign({}, adapter, patch);
+  delete raw.custom;
+  saveUserAdapter(raw);
+  adapters = getAdapters();
+  const payload = adapterIconPayload(id);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('forum:adapter-updated', payload);
+  }
+  return payload;
+}
+
+// 旧版本添加的自定义论坛配置里没有图标：启动后在后台补抓一次。
+// 放在窗口显示之后异步执行，不挡首屏，抓不到就保持首字母方块。
+let logoBackfillStarted = false;
+async function backfillCustomLogos() {
+  if (logoBackfillStarted) return;
+  logoBackfillStarted = true;
+  const pending = (adapters || []).filter((item) => item.custom && !item.logo);
+  for (const item of pending) {
+    try {
+      const { logo, color } = await fetchCustomLogo(item);
+      if (!logo || !getAdapter(item.id)) continue;
+      saveCustomLogo(item.id, color ? { logo, color } : { logo });
+    } catch (_) {
+      // 单个论坛失败不影响其它论坛
+    }
+  }
+}
+
 // 大厅卡片需要的一份视图数据（forum:list 与添加成功后的回包共用）
 async function adapterEntry(adapter) {
   const view = adapter.id === 'hupu' ? hupuStaticView(adapter) : await dynamicView(adapter);
@@ -1117,7 +1189,18 @@ function registerIpc() {
     const existing = getAdapters().find(
       (item) => item.custom && item.homeUrl && item.homeUrl === next.homeUrl
     );
-    if (existing) return { ok: true, existed: true, entry: await adapterEntry(existing) };
+    if (existing) {
+      // 之前添加过但没图标的，顺手把图标补上
+      if (!existing.logo) {
+        try {
+          const { logo, color } = await fetchCustomLogo(existing);
+          if (logo) saveCustomLogo(existing.id, color ? { logo, color } : { logo });
+        } catch (_) {
+          // 补不到不影响“已存在”的返回
+        }
+      }
+      return { ok: true, existed: true, entry: await adapterEntry(getAdapter(existing.id) || existing) };
+    }
 
     let id = String(next.id || '').trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,48}$/.test(id)) {
@@ -1142,13 +1225,7 @@ function registerIpc() {
       const candidates = [];
       if (Array.isArray(payload.iconUrls)) candidates.push(...payload.iconUrls);
       if (typeof payload.iconUrl === 'string' && payload.iconUrl) candidates.push(payload.iconUrl);
-      if (!candidates.length && next.homeUrl) {
-        try {
-          candidates.push(`${new URL(next.homeUrl).origin}/favicon.ico`);
-        } catch (_) {
-          // 地址不合法时留空
-        }
-      }
+      if (next.homeUrl) candidates.push(...originIconCandidates(next.homeUrl));
       const logo = candidates.length
         ? await discover.fetchIconDataUrl(candidates, { timeout: 5000 })
         : '';
@@ -1161,6 +1238,55 @@ function registerIpc() {
     clearPageCache(adapter.id);
     profileCache.delete(adapter.id);
     return { ok: true, existed: false, entry: await adapterEntry(adapter) };
+  });
+
+  // 重新抓取自定义论坛的站点图标（手动）：抓不到时保留原来的图标
+  ipcMain.handle('forum:refresh-icon', async (_event, id) => {
+    const adapter = getAdapter(id);
+    if (!adapter || !adapter.custom) throw new Error('只有自定义论坛可以更换图标');
+    const { logo, color } = await fetchCustomLogo(adapter);
+    if (!logo) throw new Error('没找到这个站点的图标，可以点「选择图片」手动换一张');
+    const payload = saveCustomLogo(id, color ? { logo, color } : { logo });
+    return { ok: true, ...payload };
+  });
+
+  // 从本地选一张图片当图标：缩成 128px PNG 存进配置，各种尺寸下都清晰
+  ipcMain.handle('forum:choose-icon', async (_event, id) => {
+    const adapter = getAdapter(id);
+    if (!adapter || !adapter.custom) throw new Error('只有自定义论坛可以更换图标');
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: `选择「${adapter.name}」的图标`,
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'svg'] }]
+    });
+    if (!picked || picked.canceled || !picked.filePaths || !picked.filePaths.length) {
+      return { ok: false, canceled: true };
+    }
+    const file = picked.filePaths[0];
+    const stat = fs.statSync(file);
+    if (stat.size > 4 * 1024 * 1024) throw new Error('图片太大了，请选 4 MB 以内的图片');
+    const bytes = fs.readFileSync(file);
+    let logo = '';
+    if (/\.svg$/i.test(file)) {
+      if (bytes.length > 200 * 1024) throw new Error('SVG 文件太大了，请换一张小一点的');
+      logo = `data:image/svg+xml;base64,${bytes.toString('base64')}`;
+    } else {
+      const image = nativeImage.createFromBuffer(bytes);
+      if (image.isEmpty()) throw new Error('读不出这张图片，请换一张 PNG / JPG / ICO 图片');
+      const size = image.getSize();
+      const longest = Math.max(size.width, size.height);
+      const resized =
+        longest > 128
+          ? image.resize(
+              size.width >= size.height
+                ? { width: 128, quality: 'best' }
+                : { height: 128, quality: 'best' }
+            )
+          : image;
+      logo = `data:image/png;base64,${resized.toPNG().toString('base64')}`;
+    }
+    const payload = saveCustomLogo(id, { logo });
+    return { ok: true, ...payload };
   });
 
   // 移除论坛：自定义的删配置文件，内置的记到 settings.hiddenForums（不删内置代码，可恢复）。
@@ -1581,6 +1707,11 @@ async function primeAuthFromCookies() {
       warmUpSessions().catch(() => {});
       warmChromiumSites();
     }, 1200);
+
+    // 老用户的自定义论坛可能是在「自动抓图标」之前添加的：窗口出来后悄悄补一次图标
+    setTimeout(() => {
+      backfillCustomLogos().catch(() => {});
+    }, 2200);
 
     // 窗口出来后在后台静默查更新（本地目录 + GitHub Releases）：
     // 先等首屏渲染完（1.5s），有新版就推到界面（顶栏胶囊 + 大厅横幅），没有就什么都不做；

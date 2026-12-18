@@ -22,6 +22,12 @@ contextBridge.exposeInMainWorld('forumApi', {
   discoverForum: (url) => ipcRenderer.invoke('forum:discover', url),
   addForum: (payload) => ipcRenderer.invoke('forum:add-adapter', payload),
   removeForum: (id) => ipcRenderer.invoke('forum:remove-adapter', id),
+  // 自定义论坛图标：重新抓站点图标 / 从本地选图 / 后台补齐后通知界面
+  refreshForumIcon: (id) => ipcRenderer.invoke('forum:refresh-icon', id),
+  chooseForumIcon: (id) => ipcRenderer.invoke('forum:choose-icon', id),
+  onAdapterUpdated: (callback) => {
+    ipcRenderer.on('forum:adapter-updated', (_event, payload) => callback(payload));
+  },
   // 恢复被移除的内置论坛（不传 ids 就是全部恢复）
   restoreForums: (ids) => ipcRenderer.invoke('forum:restore-forums', ids),
   // 设置：linux.do 内置代理开关、被移除的内置论坛等
