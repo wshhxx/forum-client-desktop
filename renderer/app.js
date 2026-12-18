@@ -152,15 +152,16 @@ function initial(name) {
 }
 
 // 低饱和莫兰迪色板：同一作者始终得到同一组配色，安静、易区分、对比度可读。
+// Apple 系统色浅色调（背景 12% 着色 + 同色系深字），头像看起来像 iOS 联系人
 const AVATAR_TONES = [
-  ['#e6eee9', '#476b5b'],
-  ['#e8ecf2', '#55648a'],
-  ['#f0eae3', '#8a6b52'],
-  ['#eee9f0', '#7a5f88'],
-  ['#ebeedf', '#6b7a4a'],
-  ['#f2e9e7', '#9a6058'],
-  ['#e9ecec', '#566b6e'],
-  ['#f1eee0', '#857a4f']
+  ['rgba(0, 122, 255, 0.12)', '#0a68d6'],
+  ['rgba(88, 86, 214, 0.13)', '#5450c8'],
+  ['rgba(255, 149, 0, 0.15)', '#b86200'],
+  ['rgba(52, 199, 89, 0.15)', '#1c8a3c'],
+  ['rgba(255, 55, 95, 0.12)', '#d02850'],
+  ['rgba(50, 173, 230, 0.15)', '#0d7dac'],
+  ['rgba(175, 82, 222, 0.13)', '#8a3cb4'],
+  ['rgba(162, 132, 94, 0.17)', '#7d6040']
 ];
 
 function avatarTone(name) {
@@ -177,21 +178,21 @@ function avatarTone(name) {
 // 每站一个低饱和签名色，配 5 套背景主题都不抢眼。
 // 自定义论坛按 id 落到备用色板，同一个站点每次都得到同一色。
 const FORUM_COLORS = {
-  v2ex: '#4a7299',
-  '4d4y': '#c0753c',
-  nga: '#a8863f',
-  hupu: '#b5433a',
-  linuxdo: '#6a63b8'
+  v2ex: '#0a74e6',
+  '4d4y': '#cf7a2c',
+  nga: '#b0882c',
+  hupu: '#df4a42',
+  linuxdo: '#6b5ce0'
 };
 const FALLBACK_COLORS = [
-  '#4a7299',
-  '#c0753c',
-  '#a8863f',
-  '#b5433a',
-  '#6a63b8',
-  '#4f7d6a',
-  '#8a6a9b',
-  '#9d5f6b'
+  '#0a74e6',
+  '#cf7a2c',
+  '#b0882c',
+  '#df4a42',
+  '#6b5ce0',
+  '#2f8f5b',
+  '#8b55c9',
+  '#c54d7a'
 ];
 
 function forumColor(item) {
@@ -276,36 +277,32 @@ const THEME_KEY = 'forum-client:theme';
 
 const THEMES = [
   {
-    id: 'paper',
-    name: '暖白纸张',
-    desc: '默认 · 长时间阅读不刺眼',
-    swatch: ['#f5f4ef', '#fffefa', '#476b5b']
+    id: 'apple',
+    name: '浅色',
+    desc: '默认 · macOS 风格',
+    swatch: ['#f5f5f7', '#ffffff', '#0071e3']
   },
   {
-    id: 'snow',
-    name: '清透白',
-    desc: '明亮 · 信息对比最清晰',
-    swatch: ['#ffffff', '#f6f7f9', '#2f6fb3']
+    id: 'night',
+    name: '深色',
+    desc: '深色模式 · 原生夜间体验',
+    swatch: ['#161618', '#242426', '#0a84ff']
   },
   {
     id: 'mint',
     name: '护眼绿',
     desc: '豆沙绿 · 久看最放松',
-    swatch: ['#e2ecdc', '#f3f8ef', '#3f6b45']
+    swatch: ['#e6efe1', '#e2ecdc', '#3f6b45']
   },
   {
     id: 'sepia',
     name: '米黄羊皮',
     desc: '暖黄 · 纸书质感',
-    swatch: ['#efe4cd', '#fbf4e4', '#8a6a3a']
-  },
-  {
-    id: 'night',
-    name: '夜间深色',
-    desc: '暗光环境 · 不刺眼',
-    swatch: ['#171a15', '#1f231c', '#7fb59a']
+    swatch: ['#efe5d0', '#fbf4e4', '#8a6a3a']
   }
 ];
+// 旧版主题名映射：paper / snow 归入浅色，已移除的旧色仍保留 night
+const LEGACY_THEMES = { paper: 'apple', snow: 'apple' };
 
 function buildThemeGrid() {
   ui.themeGrid.innerHTML = '';
@@ -333,7 +330,8 @@ function buildThemeGrid() {
 }
 
 function applyTheme(id, persist = true) {
-  const theme = THEMES.find((item) => item.id === id) || THEMES[0];
+  const wanted = LEGACY_THEMES[id] || id;
+  const theme = THEMES.find((item) => item.id === wanted) || THEMES[0];
   // 主题挂在 <html> 上（不是 body）：内联脚本可在首帧前生效，深色模式启动不闪白。
   document.documentElement.dataset.theme = theme.id;
   if (persist) {
@@ -1353,6 +1351,17 @@ async function refreshSettings() {
 // 阅读页比例：宽度比例写 --read-ratio（正文栏 780px × 比例），
 // 字号比例写 --read-font-scale（正文 15px / 回复 14px × 比例）。
 // 两处都只作用在帖子详情，不影响列表和大厅。
+// 滑块左侧的强调色填充比例（纯 CSS 用 --range-pct 画渐变）
+function syncRangeFill(input) {
+  if (!input) return;
+  const min = Number(input.min) || 0;
+  const max = Number(input.max) || 100;
+  const val = Number(input.value);
+  const clamped = Math.min(max, Math.max(min, Number.isFinite(val) ? val : min));
+  const pct = max > min ? ((clamped - min) / (max - min)) * 100 : 50;
+  input.style.setProperty('--range-pct', `${pct}%`);
+}
+
 function applyReadingPrefs() {
   const width = Number(appSettings.readWidth);
   const font = Number(appSettings.readFont);
@@ -1394,8 +1403,10 @@ function applySettingsUI() {
   const font = Number.isFinite(Number(appSettings.readFont)) ? Number(appSettings.readFont) : 100;
   ui.setReadWidth.value = String(width);
   ui.setReadWidthVal.textContent = `${width}%`;
+  syncRangeFill(ui.setReadWidth);
   ui.setReadFont.value = String(font);
   ui.setReadFontVal.textContent = `${font}%`;
+  syncRangeFill(ui.setReadFont);
 
   const hidden = Array.isArray(appSettings.hidden) ? appSettings.hidden : [];
   const builtins = Array.isArray(appSettings.builtins) ? appSettings.builtins : [];
@@ -1491,8 +1502,14 @@ function previewReading(key, value) {
   if (!Number.isFinite(num)) return;
   appSettings[key] = num;
   applyReadingPrefs();
-  if (key === 'readWidth') ui.setReadWidthVal.textContent = `${num}%`;
-  if (key === 'readFont') ui.setReadFontVal.textContent = `${num}%`;
+  if (key === 'readWidth') {
+    ui.setReadWidthVal.textContent = `${num}%`;
+    syncRangeFill(ui.setReadWidth);
+  }
+  if (key === 'readFont') {
+    ui.setReadFontVal.textContent = `${num}%`;
+    syncRangeFill(ui.setReadFont);
+  }
 }
 
 async function saveReading(key, value) {
@@ -3952,8 +3969,12 @@ function setupUpdater() {
 }
 
 async function init() {
+  // 一体式标题栏（Windows titleBarOverlay）：给窗口控制键让出右上角
+  if (window.forumApi && window.forumApi.integratedChrome) {
+    document.documentElement.classList.add('native-chrome');
+  }
   buildThemeGrid();
-  applyTheme(localStorage.getItem(THEME_KEY) || 'paper', false);
+  applyTheme(localStorage.getItem(THEME_KEY) || 'apple', false);
   bindEvents();
   setupUpdater();
 

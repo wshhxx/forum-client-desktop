@@ -3,6 +3,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('forumApi', {
+  // Windows 下窗口用一体式标题栏（titleBarOverlay），渲染层据此给窗口按钮让位并启用拖动
+  integratedChrome: process.platform === 'win32',
   list: () => ipcRenderer.invoke('forum:list'),
   page: (payload) => ipcRenderer.invoke('forum:page', payload),
   // 虎扑楼中楼：{ id, tid, pid } → 这层楼下面的评论

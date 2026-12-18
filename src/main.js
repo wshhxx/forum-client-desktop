@@ -213,12 +213,40 @@ let isQuitting = false;
    主题同时决定窗口底色，缩放窗口时不会露出白边。
    -------------------------------------------------------------------------- */
 const THEME_BG = {
-  paper: '#f5f4ef',
-  snow: '#ffffff',
-  mint: '#e3ecdd',
-  sepia: '#efe4cd',
-  night: '#171a15'
+  apple: '#f5f5f7',
+  night: '#161618',
+  mint: '#e6efe1',
+  sepia: '#efe5d0',
+  // 旧版本可能还记得 paper / snow，统一回落到 Apple 浅色的窗口底色
+  paper: '#f5f5f7',
+  snow: '#f5f5f7'
 };
+
+// 一体式标题栏（Windows titleBarOverlay）：按钮区颜色随主题走，工具栏高度 48
+const TITLEBAR_HEIGHT = 48;
+const THEME_TITLEBAR = {
+  apple: { color: '#f5f5f7', symbolColor: '#1d1d1f' },
+  night: { color: '#161618', symbolColor: '#f5f5f7' },
+  mint: { color: '#e6efe1', symbolColor: '#1f2c1c' },
+  sepia: { color: '#efe5d0', symbolColor: '#2b2416' },
+  paper: { color: '#f5f5f7', symbolColor: '#1d1d1f' },
+  snow: { color: '#f5f5f7', symbolColor: '#1d1d1f' }
+};
+
+function titleBarOverlayFor(theme) {
+  const theme_ = THEME_TITLEBAR[theme] || THEME_TITLEBAR.apple;
+  return { color: theme_.color, symbolColor: theme_.symbolColor, height: TITLEBAR_HEIGHT };
+}
+
+function applyTitleBarOverlay(theme) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (typeof mainWindow.setTitleBarOverlay !== 'function') return;
+  try {
+    mainWindow.setTitleBarOverlay(titleBarOverlayFor(theme));
+  } catch (_) {
+    // 非 Windows 或系统不支持时忽略
+  }
+}
 
 function statePath() {
   return path.join(app.getPath('userData'), 'window-state.json');
@@ -1331,7 +1359,10 @@ function registerIpc() {
   ipcMain.on('forum:set-theme', (_event, theme) => {
     if (!THEME_BG[theme]) return;
     writeState({ theme });
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(THEME_BG[theme]);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setBackgroundColor(THEME_BG[theme]);
+      applyTitleBarOverlay(theme);
+    }
   });
 
   ipcMain.handle('forum:login', async (_event, id) => {
@@ -1381,8 +1412,12 @@ function createWindow() {
     minHeight: 520,
     title: 'Forum Client',
     icon: path.join(__dirname, '../build/icon.ico'),
+    // 一体式标题栏：隐藏系统标题栏，只用原生窗口控制键浮在工具栏右上角
+    ...(process.platform === 'win32'
+      ? { titleBarStyle: 'hidden', titleBarOverlay: titleBarOverlayFor(state.theme) }
+      : {}),
     // 底色跟着主题走，深色模式下不会出现白边
-    backgroundColor: THEME_BG[state.theme] || THEME_BG.paper,
+    backgroundColor: THEME_BG[state.theme] || THEME_BG.apple,
     // 先不显示，等内容就绪再一次性呈现，避免白屏闪一下
     show: false,
     webPreferences: {

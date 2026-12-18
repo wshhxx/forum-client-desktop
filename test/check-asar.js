@@ -317,6 +317,18 @@ const checks = {
   'GitHub 备用通道（302 跳转）': /function parseLatestRedirect/.test(read('src/services/updater.js')) &&
     /function checkGitHubHtml/.test(read('src/services/updater.js')) && /redirect: 'manual'/.test(read('src/services/updater.js')) &&
     /parseLatestRedirect/.test(read('src/services/updater.js')),
-  '设置更新分组样式': /\.set-ver \{/.test(css)
+  '设置更新分组样式': /\.set-ver \{/.test(css),
+  // 本轮：Apple 视觉系统（macOS / SwiftUI）与一体式标题栏
+  'Apple 设计令牌与主题': /--paper:\s+#f5f5f7/.test(css) && /--accent:\s+#0071e3/.test(css) &&
+    /"SF Pro Text"/.test(css) && /html\[data-theme='night'\] \{[\s\S]*?--paper:\s+#161618/.test(css) &&
+    /LEGACY_THEMES/.test(app),
+  '默认主题 Apple 浅色': /id: 'apple'/.test(app) && /known = \{ apple: 1, night: 1, mint: 1, sepia: 1 \}/.test(read('renderer/index.html')) &&
+    /localStorage\.getItem\(THEME_KEY\) \|\| 'apple'/.test(app),
+  'Apple 组件视觉层': /\.forum-card \{[\s\S]*?border-radius: 20px/.test(css) && /\.switch\.on \{[\s\S]*?#34c759/.test(css) &&
+    /\.set-range::-webkit-slider-thumb/.test(css) && /\.modal-card \{[\s\S]*?border-radius: 22px/.test(css) &&
+    /--range-pct/.test(css) && /function syncRangeFill/.test(app),
+  'Windows 一体式标题栏': /titleBarStyle: 'hidden'/.test(main) && /titleBarOverlay/.test(main) &&
+    /setTitleBarOverlay/.test(main) && /integratedChrome/.test(read('src/preload.js')) &&
+    /native-chrome/.test(app) && /\.native-chrome \.toolbar-row/.test(css)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

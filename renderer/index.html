@@ -7,14 +7,16 @@
     <!-- 首帧之前就定好主题，避免深色模式启动时闪一下白底 -->
     <script>
       (function () {
-        var known = { paper: 1, snow: 1, mint: 1, sepia: 1, night: 1 };
+        var known = { apple: 1, night: 1, mint: 1, sepia: 1 };
+        var legacy = { paper: 'apple', snow: 'apple' };
         var saved = '';
         try {
           saved = localStorage.getItem('forum-client:theme') || '';
         } catch (_) {
           saved = '';
         }
-        document.documentElement.dataset.theme = known[saved] ? saved : 'paper';
+        if (legacy[saved]) saved = legacy[saved];
+        document.documentElement.dataset.theme = known[saved] ? saved : 'apple';
       })();
     </script>
     <link rel="stylesheet" href="./style.css" />
