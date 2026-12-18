@@ -37,6 +37,22 @@ function ok(name, cond, extra) {
   const initial = settings.getAll();
   ok('默认开启 linux.do 内置代理', initial.linuxdoBuiltinProxy === true);
   ok('默认没有被隐藏的论坛', Array.isArray(initial.hiddenForums) && initial.hiddenForums.length === 0);
+  ok('默认关闭窗口最小化到托盘', initial.closeToTray === true);
+  ok('默认阅读宽度与字号比例都是 100', initial.readWidth === 100 && initial.readFont === 100);
+
+  settings.set('readWidth', 999);
+  ok('阅读宽度上限夹到 140', settings.getAll().readWidth === 140);
+  settings.set('readWidth', 10);
+  ok('阅读宽度下限夹到 60', settings.getAll().readWidth === 60);
+  settings.set('readFont', 999);
+  ok('正文字号上限夹到 130', settings.getAll().readFont === 130);
+  settings.set('readFont', 1);
+  ok('正文字号下限夹到 85', settings.getAll().readFont === 85);
+  settings.set('readWidth', 100);
+  settings.set('readFont', 100);
+  settings.set('closeToTray', false);
+  ok('关闭最小化到托盘开关可保存', settings.getAll().closeToTray === false);
+  settings.set('closeToTray', true);
 
   settings.set('linuxdoBuiltinProxy', false);
   ok('关闭开关后读回 false', settings.getAll().linuxdoBuiltinProxy === false);

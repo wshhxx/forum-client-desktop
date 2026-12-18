@@ -84,7 +84,7 @@ const checks = {
   '最热板块单独翻页规则': /id: 'hot'[\s\S]{0,320}next: \{ url: '\/recent\?p=2' \}/.test(v2ex),
   '板块级 next 覆盖': /function nextRuleFor/.test(parser) && /nextRuleFor\(adapter, pageUrl\)/.test(parser),
   '固定地址翻页': /if \(rule\.url\) return absolute\(rule\.url, pageUrl\)/.test(parser),
-  '板块高亮反查优先': /const hit = \(adapter\.tabs \|\| \[\]\)\.find/.test(app) && !/const hit = tabId \? null :/.test(app),
+  '板块高亮反查优先': /const hit = allTabsOf\(adapter\)\.find/.test(app) && !/const hit = tabId \? null :/.test(app),
   // 本轮：linux.do 补齐热门/排行榜/网盘资源/精华神帖/原创
   'linuxdo 热门与排行榜': /id: 'hot', label: '热门'/.test(read('src/adapters/linuxdo.js')) &&
     /id: 'top', label: '排行榜'/.test(read('src/adapters/linuxdo.js')),
@@ -101,7 +101,7 @@ const checks = {
   '板块拖动视觉': /\.tab\.dragging \{/.test(css) && /\.tabs\.is-reordering \{/.test(css),
   // 本轮：进入论坛默认打开排序后的第一个板块
   '默认板块取排序首位': /function entryUrl\(found\)/.test(app) && /go\(entryUrl\(found\), 'list'\)/.test(app),
-  '没排过序仍走站点首页': /if \(!readTabOrder\(found\.id\)\.length\) return found\.homeUrl/.test(app),
+  '没排过序仍走站点首页': /if \(!hasTabCustomization\(found\.id\)\) return found\.homeUrl/.test(app),
   '未登录跳过需登录板块': /item\.authOnly && !loggedIn/.test(app),
   // 本轮：其它论坛也显示账号名（各站昵称来源不同）
   '昵称解析独立成服务': /require\('\.\/services\/profile'\)/.test(main) && /function resolveProfile/.test(read('src/services/profile.js')),
@@ -294,6 +294,19 @@ const checks = {
   '自定义站点图标探测与下载': /function extractPageMeta/.test(read('src/services/discover.js')) &&
     /function fetchIconDataUrl/.test(read('src/services/discover.js')) &&
     /fetchIconDataUrl/.test(main),
-  '管理与设置样式': /\.card-logo\.custom-icon \{/.test(css) && /\.switch \{/.test(css) && /\.hall-settings \{/.test(css)
+  '管理与设置样式': /\.card-logo\.custom-icon \{/.test(css) && /\.switch \{/.test(css) && /\.hall-settings \{/.test(css),
+  // 本轮：板块管理、GitHub 自动更新与大厅横幅、关闭最小化、阅读比例
+  '板块管理弹窗与偏好存储': /id="tabsModal"/.test(read('renderer/index.html')) &&
+    /function openTabsModal/.test(app) && /TAB_PREFS_PREFIX/.test(app) &&
+    /function visibleTabsOf/.test(app) && /\.tabs-mgr-list \{/.test(css) && /id="tabManageBtn"/.test(read('renderer/index.html')),
+  '自动更新接入 GitHub Releases': /releases\/latest/.test(read('src/services/updater.js')) &&
+    /function parseRelease/.test(read('src/services/updater.js')) && /DEFAULT_REPO/.test(read('src/services/updater.js')) &&
+    /source: 'github'/.test(read('src/services/updater.js')),
+  '大厅主页更新横幅': /class="update-banner/.test(app) && /updateBannerHtml/.test(app) && /\.update-banner \{/.test(css) &&
+    /function installPendingUpdate/.test(app) && /onUpdateProgress/.test(app),
+  '关闭窗口最小化到托盘': /function createTray/.test(main) && /mainWindow\.hide\(\)/.test(main) &&
+    /closeToTray/.test(main) && /id="setCloseToTray"/.test(read('renderer/index.html')) && /closeToTray/.test(read('src/services/settings.js')),
+  '阅读页面比例可调': /--read-ratio/.test(css) && /--read-font-scale/.test(css) &&
+    /function applyReadingPrefs/.test(app) && /id="setReadWidth"/.test(read('renderer/index.html')) && /readWidth/.test(read('src/services/settings.js'))
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

@@ -280,13 +280,22 @@ const mock = `
       return { ok: true };
     },
     restoreForums: async () => ({ ok: true, restored: [] }),
-    getSettings: async () => ({
-      linuxdoBuiltinProxy: true,
-      hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
-      builtins: builtinList
-    }),
+    getSettings: async () => {
+      const q = new URLSearchParams(location.search);
+      return {
+        linuxdoBuiltinProxy: true,
+        closeToTray: true,
+        readWidth: Number(q.get('read')) || 100,
+        readFont: Number(q.get('font')) || 100,
+        hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
+        builtins: builtinList
+      };
+    },
     setSetting: async (key, value) => ({
       linuxdoBuiltinProxy: key === 'linuxdoBuiltinProxy' ? Boolean(value) : true,
+      closeToTray: key === 'closeToTray' ? Boolean(value) : true,
+      readWidth: key === 'readWidth' ? Number(value) : 100,
+      readFont: key === 'readFont' ? Number(value) : 100,
       hidden: builtinList.filter((item) => hiddenParam.includes(item.id)),
       builtins: builtinList
     }),
@@ -404,7 +413,15 @@ const mock = `
     version: async () => '1.1.24',
     checkUpdate: async () =>
       new URLSearchParams(location.search).get('updater') === '1'
-        ? { current: '1.1.24', latest: '1.1.25', hasUpdate: true, size: 104993623, dir: 'C:/Users/demo/AppData/Roaming/forum-client/updates' }
+        ? {
+            current: '1.1.24',
+            latest: '1.1.25',
+            hasUpdate: true,
+            size: 104993623,
+            source: 'github',
+            notes: '论坛内板块可手动显示/隐藏、排序与添加；自动更新接入 GitHub Releases；点关闭最小化到托盘。',
+            dir: 'C:/Users/demo/AppData/Roaming/forum-client/updates'
+          }
         : { current: '1.1.24', latest: '1.1.24', hasUpdate: false },
     installUpdate: async () => ({ ok: true, version: '1.1.25' }),
     onUpdateFound: () => {},
@@ -592,6 +609,14 @@ ${mock}<script src="../renderer/app.js"></script>
       if (view === 'settings') {
         var setBtn = document.querySelector('.hall-settings');
         if (setBtn) setBtn.click();
+      }
+      if (view === 'tabs') {
+        var v2 = document.querySelector('.forum-card[data-forum-id="v2ex"]');
+        if (v2) v2.click();
+        setTimeout(function () {
+          var btn = document.getElementById('tabManageBtn');
+          if (btn) btn.click();
+        }, 420);
       }
       if (view === 'add' || view === 'add-result') {
         var addBtn = document.querySelector('.hall-add');

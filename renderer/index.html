@@ -126,6 +126,14 @@
       </div>
       <div class="tabbar">
         <nav id="tabs" class="tabs" aria-label="板块导航"></nav>
+        <button id="tabManageBtn" class="icon-btn tab-manage" type="button" title="管理板块（显示 / 隐藏、排序、添加）" aria-label="管理板块">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h5M13 17h7" />
+            <circle cx="15" cy="7" r="2" />
+            <circle cx="9" cy="12" r="2" />
+            <circle cx="11" cy="17" r="2" />
+          </svg>
+        </button>
         <div id="searchBox" class="list-search hidden">
           <svg class="search-icon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.4 15.4L21 21" /></svg>
           <input id="searchInput" type="text" placeholder="过滤标题" autocomplete="off" spellcheck="false" aria-label="按标题过滤" />
@@ -228,11 +236,71 @@
           </div>
         </div>
         <div class="set-group">
+          <div class="set-group-title">窗口</div>
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-name">关闭窗口时最小化到托盘</div>
+              <div class="set-desc">开启后点右上角关闭只会把窗口收进系统托盘，不会退出程序；在托盘图标右键菜单里可以「退出 Forum Client」。关掉这个开关后，点关闭就是直接退出。</div>
+            </div>
+            <button id="setCloseToTray" class="switch" type="button" role="switch" aria-checked="true" aria-label="关闭窗口时最小化到托盘">
+              <span class="switch-knob"></span>
+            </button>
+          </div>
+        </div>
+        <div class="set-group">
+          <div class="set-group-title">阅读</div>
+          <div class="set-row set-row-slider">
+            <div class="set-info">
+              <div class="set-name">帖子详情宽度比例</div>
+              <div class="set-desc">控制阅读页正文栏的宽度，越宽每行字数越多。</div>
+            </div>
+            <div class="set-range-box">
+              <input id="setReadWidth" class="set-range" type="range" min="60" max="140" step="5" value="100" aria-label="帖子详情宽度比例" />
+              <span id="setReadWidthVal" class="set-range-val">100%</span>
+            </div>
+          </div>
+          <div class="set-row set-row-slider">
+            <div class="set-info">
+              <div class="set-name">正文与回复字号比例</div>
+              <div class="set-desc">按比例放大或缩小帖子正文和回复的字号。</div>
+            </div>
+            <div class="set-range-box">
+              <input id="setReadFont" class="set-range" type="range" min="85" max="130" step="5" value="100" aria-label="正文与回复字号比例" />
+              <span id="setReadFontVal" class="set-range-val">100%</span>
+            </div>
+          </div>
+        </div>
+        <div class="set-group">
           <div class="set-group-title">内置论坛</div>
           <p id="setBuiltinHint" class="set-hint"></p>
           <div id="setHiddenList" class="set-hidden-list"></div>
         </div>
         <div id="setStatus" class="add-status" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- 板块管理：显示/隐藏、排序、手动添加任意板块地址 -->
+    <div id="tabsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tabsTitle">
+      <div class="modal-mask" data-close="1"></div>
+      <div class="modal-card tabs-card">
+        <div class="modal-head">
+          <strong id="tabsTitle">管理板块</strong>
+          <button id="tabsClose" class="modal-x" type="button" title="关闭 (Esc)" aria-label="关闭">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <p class="add-tip">勾选要显示在顶栏的板块，用 ↑ ↓ 调整顺序（也可以直接在顶栏拖动标签排序）。下面还能手动添加任意板块地址。</p>
+        <div id="tabsMgrList" class="tabs-mgr-list"></div>
+        <form id="tabsAddForm" class="tabs-add-form" autocomplete="off">
+          <input id="tabsAddName" class="add-input" type="text" maxlength="24" placeholder="板块名称" spellcheck="false" aria-label="板块名称" />
+          <input id="tabsAddUrl" class="add-input" type="text" placeholder="板块地址 https://…" spellcheck="false" aria-label="板块地址" />
+          <button id="tabsAddSubmit" class="add-btn primary" type="submit">添加</button>
+        </form>
+        <div id="tabsMgrStatus" class="add-status" role="status" aria-live="polite"></div>
+        <div class="add-actions">
+          <button id="tabsReset" class="add-btn" type="button">恢复默认板块</button>
+          <button id="tabsDone" class="add-btn primary" type="button">完成</button>
+        </div>
       </div>
     </div>
 

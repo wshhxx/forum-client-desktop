@@ -54,6 +54,45 @@ ok('最高版本排最前', sorted[0].version === '1.1.25');
 
 ok('目录不存在返回空', updater.scanDir(path.join(dir, 'nope')).length === 0);
 
+// --- GitHub Releases 解析 ---
+ok('tag 去前缀取版本', updater.cleanTag('v1.1.31-manage') === '1.1.31');
+ok('tag 无版本返回空串', updater.cleanTag('nightly') === '');
+
+const release = updater.parseRelease(
+  JSON.stringify({
+    tag_name: 'v1.2.0-customforum',
+    draft: false,
+    prerelease: false,
+    html_url: 'https://github.com/wshhxx/forum-client-desktop/releases/tag/v1.2.0-customforum',
+    body: '修复问题\n新增功能',
+    assets: [
+      { name: 'ForumClient-1.2.0-portable-x64.exe', browser_download_url: 'https://example.com/portable.exe', size: 10 },
+      { name: 'ForumClient-1.2.0-x64.exe.blockmap', browser_download_url: 'https://example.com/x.blockmap', size: 5 },
+      { name: 'ForumClient-1.2.0-x64.exe', browser_download_url: 'https://example.com/ForumClient-1.2.0-x64.exe', size: 100 }
+    ]
+  })
+);
+ok('解析 GitHub Release 版本', release && release.version === '1.2.0');
+ok('只选非 portable 安装包', release && release.assetName === 'ForumClient-1.2.0-x64.exe' && /ForumClient-1\.2\.0-x64\.exe$/.test(release.url));
+ok('带下来发布说明与来源', release && /修复问题/.test(release.notes) && release.source === 'github');
+ok(
+  'draft / prerelease 忽略',
+  updater.parseRelease({ tag_name: 'v1.2.0', prerelease: true, assets: [] }) === null &&
+    updater.parseRelease({ tag_name: 'v1.2.0', draft: true, assets: [] }) === null
+);
+ok(
+  '没有可用的 exe 资产返回 null',
+  updater.parseRelease({ tag_name: 'v1.2.0', assets: [{ name: 'source.zip', browser_download_url: 'u' }] }) === null
+);
+ok('非法 JSON 返回 null', updater.parseRelease('not-json') === null);
+ok('候选资产兜底跳过 portable', (() => {
+  const hit = updater.pickReleaseAsset([
+    { name: 'ForumClient-1.2.0-portable-x64.exe', browser_download_url: 'p' },
+    { name: 'ForumClient-setup-x64.exe', browser_download_url: 'x' }
+  ]);
+  return hit && hit.name === 'ForumClient-setup-x64.exe';
+})());
+
 // --- check()：挑最高版本、且必须高于当前版本 ---
 (async () => {
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-update2-'));
@@ -66,6 +105,7 @@ ok('目录不存在返回空', updater.scanDir(path.join(dir, 'nope')).length ==
   ok('挑出最高版本', info.latest === '1.1.26');
   ok('认得出有更新', info.hasUpdate === true);
   ok('给出本地文件', /ForumClient-1\.1\.26-x64\.exe$/.test(info.file));
+  ok('目录源标记 source=dir', info.source === 'dir' && info.htmlUrl === '' && info.url === '');
 
   const same = await updater.check({ current: '1.1.26', feed: dir2, minSize: 100 });
   ok('同版本不算更新', same.hasUpdate === false);

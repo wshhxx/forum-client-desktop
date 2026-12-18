@@ -76,13 +76,36 @@ const ui = {
   settingsModal: $('settingsModal'),
   settingsClose: $('settingsClose'),
   setLinuxdoProxy: $('setLinuxdoProxy'),
+  setCloseToTray: $('setCloseToTray'),
   setBuiltinHint: $('setBuiltinHint'),
   setHiddenList: $('setHiddenList'),
-  setStatus: $('setStatus')
+  setStatus: $('setStatus'),
+  setReadWidth: $('setReadWidth'),
+  setReadWidthVal: $('setReadWidthVal'),
+  setReadFont: $('setReadFont'),
+  setReadFontVal: $('setReadFontVal'),
+  tabManageBtn: $('tabManageBtn'),
+  tabsModal: $('tabsModal'),
+  tabsClose: $('tabsClose'),
+  tabsMgrList: $('tabsMgrList'),
+  tabsAddForm: $('tabsAddForm'),
+  tabsAddName: $('tabsAddName'),
+  tabsAddUrl: $('tabsAddUrl'),
+  tabsAddSubmit: $('tabsAddSubmit'),
+  tabsMgrStatus: $('tabsMgrStatus'),
+  tabsReset: $('tabsReset'),
+  tabsDone: $('tabsDone')
 };
 
-// 用户级设置：linux.do 内置代理开关、被移除的内置论坛（由主进程持久化）
-let appSettings = { linuxdoBuiltinProxy: true, hidden: [], builtins: [] };
+// 用户级设置：linux.do 内置代理开关、关闭最小化、阅读比例、被移除的内置论坛（由主进程持久化）
+let appSettings = {
+  linuxdoBuiltinProxy: true,
+  closeToTray: true,
+  readWidth: 100,
+  readFont: 100,
+  hidden: [],
+  builtins: []
+};
 
 let adapters = [];
 let adapter = null;
@@ -1032,6 +1055,40 @@ function movePanelFocus(delta) {
    论坛大厅 —— 两级结构的第一级
    -------------------------------------------------------------------------- */
 let hallFocus = -1;
+// 自动更新：pendingUpdate 有值时顶栏胶囊与大厅横幅都会提示
+let pendingUpdate = null;
+let updateInstalling = false;
+let updateError = '';
+let dismissedUpdate = (() => {
+  try {
+    return localStorage.getItem('forum-client:update-dismissed') || '';
+  } catch (_) {
+    return '';
+  }
+})();
+
+function updateBannerHtml() {
+  const info = pendingUpdate;
+  if (!info || !info.hasUpdate) return '';
+  if (info.latest === dismissedUpdate) return '';
+  const notes = String(info.notes || '').replace(/\s+/g, ' ').trim();
+  const short = notes.length > 140 ? `${notes.slice(0, 140)}…` : notes;
+  const source =
+    info.source === 'github' ? 'GitHub Releases' : info.source === 'http' ? '更新源' : '本地更新目录';
+  const desc = updateError
+    ? `更新失败：${updateError}`
+    : short || `当前版本 ${info.current || ''}，点击即可下载并自动安装重启。`;
+  return `<section class="update-banner${updateError ? ' is-error' : ''}" role="status" aria-live="polite">
+    <div class="update-banner-main">
+      <div class="update-banner-title">发现新版本 <strong>v${escapeHtml(info.latest)}</strong><span class="update-banner-src">${source}</span></div>
+      <div class="update-banner-text">${escapeHtml(desc)}</div>
+    </div>
+    <div class="update-banner-actions">
+      <button class="update-banner-btn primary" type="button" data-update-act="install"${updateInstalling ? ' disabled' : ''}>${updateInstalling ? '正在更新…' : '立即更新'}</button>
+      <button class="update-banner-btn" type="button" data-update-act="dismiss"${updateInstalling ? ' disabled' : ''}>忽略此版本</button>
+    </div>
+  </section>`;
+}
 
 // 大厅顺序：拖过一次就按本地记录的次序排；以后新增的论坛排在最后，不会打乱已排好的。
 const ORDER_KEY = 'forum-client:order';
@@ -1079,7 +1136,7 @@ function renderHall() {
   const cards = adapters
     .map((item) => {
       const state = hallCardState(item);
-      const tabs = (item.tabs || []).length;
+      const tabs = visibleTabsOf(item).length;
       const recent = Boolean(lastForumId) && item.id === lastForumId;
       const custom = Boolean(item.custom);
       // 卡片本身是 div（里面还要放登录按钮，button 不能嵌套），
@@ -1141,6 +1198,7 @@ function renderHall() {
         </button>
       </div>
     </div>
+    ${updateBannerHtml()}
     ${
       cards
         ? `<div class="hall-grid">${cards}</div>`
@@ -1282,14 +1340,43 @@ async function refreshSettings() {
   } catch (_) {
     // 设置读不到时沿用上一次的值，不影响大厅
   }
+  applyReadingPrefs();
   return appSettings;
 }
 
+// 阅读页比例：宽度比例写 --read-ratio（正文栏 780px × 比例），
+// 字号比例写 --read-font-scale（正文 15px / 回复 14px × 比例）。
+// 两处都只作用在帖子详情，不影响列表和大厅。
+function applyReadingPrefs() {
+  const width = Number(appSettings.readWidth);
+  const font = Number(appSettings.readFont);
+  const safeWidth = Number.isFinite(width) ? Math.min(140, Math.max(60, width)) : 100;
+  const safeFont = Number.isFinite(font) ? Math.min(130, Math.max(85, font)) : 100;
+  const root = document.documentElement;
+  root.style.setProperty('--read-ratio', String(safeWidth / 100));
+  root.style.setProperty('--read-font-scale', String(safeFont / 100));
+}
+
 function applySettingsUI() {
+  applyReadingPrefs();
   const on = appSettings.linuxdoBuiltinProxy !== false;
   ui.setLinuxdoProxy.setAttribute('aria-checked', String(on));
   ui.setLinuxdoProxy.classList.toggle('on', on);
   ui.setLinuxdoProxy.title = on ? '当前：使用内置代理（点击关闭）' : '当前：不使用内置代理（点击开启）';
+
+  const trayOn = appSettings.closeToTray !== false;
+  ui.setCloseToTray.setAttribute('aria-checked', String(trayOn));
+  ui.setCloseToTray.classList.toggle('on', trayOn);
+  ui.setCloseToTray.title = trayOn
+    ? '当前：关闭窗口最小化到托盘（点击关闭此功能）'
+    : '当前：关闭窗口直接退出（点击开启）';
+
+  const width = Number.isFinite(Number(appSettings.readWidth)) ? Number(appSettings.readWidth) : 100;
+  const font = Number.isFinite(Number(appSettings.readFont)) ? Number(appSettings.readFont) : 100;
+  ui.setReadWidth.value = String(width);
+  ui.setReadWidthVal.textContent = `${width}%`;
+  ui.setReadFont.value = String(font);
+  ui.setReadFontVal.textContent = `${font}%`;
 
   const hidden = Array.isArray(appSettings.hidden) ? appSettings.hidden : [];
   const builtins = Array.isArray(appSettings.builtins) ? appSettings.builtins : [];
@@ -1336,6 +1423,52 @@ async function toggleLinuxdoProxy() {
     ui.setStatus.className = 'add-status err';
   } finally {
     ui.setLinuxdoProxy.disabled = false;
+  }
+}
+
+async function toggleCloseToTray() {
+  const next = appSettings.closeToTray === false;
+  ui.setCloseToTray.disabled = true;
+  ui.setStatus.textContent = '';
+  ui.setStatus.className = 'add-status';
+  try {
+    const data = await window.forumApi.setSetting('closeToTray', next);
+    if (data && typeof data === 'object') appSettings = data;
+    applySettingsUI();
+    ui.setStatus.textContent = next
+      ? '已开启：点右上角关闭按钮会把窗口最小化到系统托盘。'
+      : '已关闭：点右上角关闭按钮会直接退出程序。';
+  } catch (error) {
+    ui.setStatus.textContent = friendlyError(error);
+    ui.setStatus.className = 'add-status err';
+  } finally {
+    ui.setCloseToTray.disabled = false;
+  }
+}
+
+// 滑块拖动时只改界面（实时预览），松手（change）才写盘
+function previewReading(key, value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return;
+  appSettings[key] = num;
+  applyReadingPrefs();
+  if (key === 'readWidth') ui.setReadWidthVal.textContent = `${num}%`;
+  if (key === 'readFont') ui.setReadFontVal.textContent = `${num}%`;
+}
+
+async function saveReading(key, value) {
+  try {
+    const data = await window.forumApi.setSetting(key, Number(value));
+    if (data && typeof data === 'object') appSettings = data;
+    applySettingsUI();
+    ui.setStatus.textContent =
+      key === 'readWidth'
+        ? `阅读页宽度已设为 ${appSettings.readWidth}%。`
+        : `正文字号已设为 ${appSettings.readFont}%。`;
+    ui.setStatus.className = 'add-status';
+  } catch (error) {
+    ui.setStatus.textContent = friendlyError(error);
+    ui.setStatus.className = 'add-status err';
   }
 }
 
@@ -1401,9 +1534,11 @@ function openHall() {
   ui.view.scrollTop = 0;
 }
 
-// 板块顺序：每个论坛各存一份，拖一次就按本地记录排。
-// 站点以后新增的板块不在记录里，保持原顺序排在后面，不会打乱已排好的。
+// 板块顺序与自定义偏好：每个论坛各存一份。
+//   · 顺序：拖一次就按本地记录排；站点新增的板块不在记录里，保持原顺序排在后面
+//   · 板块管理弹窗：可隐藏/显示板块、上下移动、手动添加任意板块地址，存在 tab-prefs 里
 const TAB_ORDER_PREFIX = 'forum-client:tabs:';
+const TAB_PREFS_PREFIX = 'forum-client:tab-prefs:';
 // 拖动中的标签与「刚拖完」的时间戳：松手那一刻浏览器还会补一个 click
 let tabDrag = null;
 let tabDragEndedAt = 0;
@@ -1417,8 +1552,81 @@ function readTabOrder(forumId) {
   }
 }
 
+function writeTabOrder(forumId, keys) {
+  try {
+    localStorage.setItem(TAB_ORDER_PREFIX + forumId, JSON.stringify(keys));
+  } catch (_) {
+    // 存储不可用时仅本次生效
+  }
+}
+
 function tabKey(tab) {
-  return tab.id || tab.url || '';
+  return (tab && (tab.id || tab.url)) || '';
+}
+
+function hashText(text) {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+
+function readTabPrefs(forumId) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TAB_PREFS_PREFIX + forumId) || '{}');
+    const hidden = Array.isArray(raw.hidden)
+      ? raw.hidden.filter((key) => typeof key === 'string' && key)
+      : [];
+    const custom = Array.isArray(raw.custom)
+      ? raw.custom
+          .filter((tab) => tab && tab.id && tab.label && tab.url)
+          .map((tab) => ({
+            id: String(tab.id),
+            label: String(tab.label).slice(0, 24),
+            url: String(tab.url)
+          }))
+      : [];
+    return { hidden, custom };
+  } catch (_) {
+    return { hidden: [], custom: [] };
+  }
+}
+
+function saveTabPrefs(forumId, prefs) {
+  try {
+    localStorage.setItem(
+      TAB_PREFS_PREFIX + forumId,
+      JSON.stringify({ hidden: prefs.hidden || [], custom: prefs.custom || [] })
+    );
+  } catch (_) {
+    // 存储不可用时仅本次生效
+  }
+}
+
+// 某个论坛的全部板块 = 适配器自带的 + 用户手动添加的（按 id / 地址去重）
+function allTabsOf(forum) {
+  const base = Array.isArray(forum && forum.tabs) ? forum.tabs.slice() : [];
+  const prefs = readTabPrefs(forum && forum.id);
+  const seenIds = new Set(base.map(tabKey));
+  const seenUrls = new Set(base.map((tab) => tab && tab.url).filter(Boolean));
+  const custom = [];
+  for (const tab of prefs.custom) {
+    const key = tabKey(tab);
+    if (seenIds.has(key) || (tab.url && seenUrls.has(tab.url))) continue;
+    seenIds.add(key);
+    if (tab.url) seenUrls.add(tab.url);
+    custom.push(Object.assign({}, tab, { customTab: true }));
+  }
+  return base.concat(custom);
+}
+
+// 顶栏实际显示的板块：过滤掉被隐藏的，再按保存的顺序排
+function visibleTabsOf(forum) {
+  const prefs = readTabPrefs(forum && forum.id);
+  const hidden = new Set(prefs.hidden);
+  return orderTabs(
+    allTabsOf(forum).filter((tab) => tab.action === 'login' || !hidden.has(tabKey(tab))),
+    forum && forum.id
+  );
 }
 
 function orderTabs(tabs, forumId) {
@@ -1434,23 +1642,29 @@ function orderTabs(tabs, forumId) {
 
 function saveTabOrder() {
   if (!adapter) return;
-  const keys = Array.from(ui.tabs.querySelectorAll('.tab[data-url]')).map((btn) => btn.dataset.tabId);
-  if (!keys.length) return;
-  localStorage.setItem(TAB_ORDER_PREFIX + adapter.id, JSON.stringify(keys));
-  // 内存里的 tabs 也照新顺序排一次：登录态变化会触发重绘，不能让它跳回旧次序
-  const all = adapter.tabs || [];
-  const ordered = keys.map((key) => all.find((tab) => tabKey(tab) === key)).filter(Boolean);
-  adapter.tabs = ordered.concat(all.filter((tab) => !keys.includes(tabKey(tab))));
+  const visibleKeys = Array.from(ui.tabs.querySelectorAll('.tab[data-url]')).map((btn) => btn.dataset.tabId);
+  if (!visibleKeys.length) return;
+  const allKeys = allTabsOf(adapter).map(tabKey);
+  // 被隐藏的板块也要留在排序表里，重新勾选显示时才能回到原来的位置
+  const previous = readTabOrder(adapter.id).filter(
+    (key) => allKeys.includes(key) && !visibleKeys.includes(key)
+  );
+  const rest = previous.concat(
+    allKeys.filter((key) => !visibleKeys.includes(key) && !previous.includes(key))
+  );
+  writeTabOrder(adapter.id, visibleKeys.concat(rest));
 }
 
 function renderTabs() {
   ui.tabs.innerHTML = '';
   if (!adapter) return;
-  const tabs = orderTabs(adapter.tabs || [], adapter.id);
+  const tabs = visibleTabsOf(adapter);
   if (!tabs.length) {
     const hint = document.createElement('span');
     hint.className = 'tab-hint';
-    hint.textContent = adapter.homeRequiresAuth ? '登录后显示收藏版面' : '';
+    hint.textContent = adapter.homeRequiresAuth
+      ? '登录后显示收藏版面'
+      : '还没有显示任何板块，点右侧按钮管理板块';
     ui.tabs.appendChild(hint);
     return;
   }
@@ -1511,6 +1725,185 @@ function updateActiveTab() {
   if (activeButton && activeButton.scrollIntoView) {
     activeButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+}
+
+/* --------------------------------------------------------------------------
+   板块管理：显示/隐藏、排序、手动添加任意板块地址
+   -------------------------------------------------------------------------- */
+function setTabsMgrStatus(text, kind) {
+  ui.tabsMgrStatus.textContent = text || '';
+  ui.tabsMgrStatus.className = `add-status${kind ? ` ${kind}` : ''}`;
+}
+
+function orderedAllTabs() {
+  if (!adapter) return [];
+  return orderTabs(allTabsOf(adapter), adapter.id);
+}
+
+function renderTabsManager() {
+  if (!adapter) return;
+  const titleNode = $('tabsTitle');
+  if (titleNode) titleNode.textContent = `管理板块 · ${adapter.name}`;
+  const prefs = readTabPrefs(adapter.id);
+  const hidden = new Set(prefs.hidden);
+  const list = orderedAllTabs().filter((tab) => tab.action !== 'login');
+  if (!list.length) {
+    ui.tabsMgrList.innerHTML =
+      '<div class="tabs-mgr-empty">这个论坛还没有可管理的板块，可以在下面手动添加一个板块地址。</div>';
+    return;
+  }
+  ui.tabsMgrList.innerHTML = list
+    .map((tab, index) => {
+      const key = tabKey(tab);
+      const checked = !hidden.has(key);
+      return `<div class="tm-row${tab.customTab ? ' custom' : ''}${checked ? '' : ' off'}" data-key="${escapeHtml(key)}">
+        <label class="tm-check" title="${checked ? '点击隐藏这个板块' : '点击显示这个板块'}">
+          <input type="checkbox" data-act="toggle" ${checked ? 'checked' : ''} aria-label="显示 ${escapeHtml(tab.label)}" />
+          <span class="tm-name">${escapeHtml(tab.label)}${tab.customTab ? '<em class="tm-tag">自定义</em>' : ''}</span>
+        </label>
+        <span class="tm-url" title="${escapeHtml(tab.url || '')}">${escapeHtml(tab.url || '')}</span>
+        <span class="tm-ctrl">
+          <button class="tm-btn" type="button" data-act="up" title="上移" aria-label="上移 ${escapeHtml(tab.label)}"${index === 0 ? ' disabled' : ''}>↑</button>
+          <button class="tm-btn" type="button" data-act="down" title="下移" aria-label="下移 ${escapeHtml(tab.label)}"${index === list.length - 1 ? ' disabled' : ''}>↓</button>
+          ${
+            tab.customTab
+              ? `<button class="tm-btn danger" type="button" data-act="remove" title="删除这个自定义板块" aria-label="删除 ${escapeHtml(tab.label)}">×</button>`
+              : ''
+          }
+        </span>
+      </div>`;
+    })
+    .join('');
+}
+
+function openTabsModal() {
+  if (!adapter) return;
+  setTabsMgrStatus('');
+  ui.tabsAddName.value = '';
+  ui.tabsAddUrl.value = '';
+  renderTabsManager();
+  ui.tabsModal.classList.remove('hidden');
+  ui.tabsAddName.focus();
+}
+
+function closeTabsModal() {
+  ui.tabsModal.classList.add('hidden');
+}
+
+function toggleManagedTab(key, show) {
+  if (!adapter || !key) return;
+  const prefs = readTabPrefs(adapter.id);
+  const hidden = new Set(prefs.hidden);
+  if (show) hidden.delete(key);
+  else hidden.add(key);
+  prefs.hidden = Array.from(hidden);
+  saveTabPrefs(adapter.id, prefs);
+  if (show && !readTabOrder(adapter.id).includes(key)) {
+    writeTabOrder(adapter.id, orderedAllTabs().map(tabKey));
+  }
+  renderTabsManager();
+  renderTabs();
+  updateActiveTab();
+  setTabsMgrStatus(show ? '已显示这个板块。' : '已隐藏，顶栏不再显示这个板块。');
+}
+
+function moveManagedTab(key, delta) {
+  if (!adapter || !key) return;
+  const keys = orderedAllTabs().map(tabKey);
+  const index = keys.indexOf(key);
+  const next = index + delta;
+  if (index < 0 || next < 0 || next >= keys.length) return;
+  [keys[index], keys[next]] = [keys[next], keys[index]];
+  writeTabOrder(adapter.id, keys);
+  renderTabsManager();
+  renderTabs();
+  updateActiveTab();
+}
+
+function removeManagedTab(key) {
+  if (!adapter || !key) return;
+  const prefs = readTabPrefs(adapter.id);
+  prefs.custom = prefs.custom.filter((tab) => tabKey(tab) !== key);
+  prefs.hidden = prefs.hidden.filter((item) => item !== key);
+  saveTabPrefs(adapter.id, prefs);
+  writeTabOrder(adapter.id, readTabOrder(adapter.id).filter((item) => item !== key));
+  renderTabsManager();
+  renderTabs();
+  updateActiveTab();
+  setTabsMgrStatus('已删除自定义板块。');
+}
+
+function normalizeBoardUrl(raw) {
+  let text = String(raw || '').trim();
+  if (!text) return '';
+  if (!/^https?:\/\//i.test(text)) text = `https://${text}`;
+  try {
+    const parsed = new URL(text);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.href;
+  } catch (_) {
+    return '';
+  }
+}
+
+function submitAddTab(event) {
+  if (event) event.preventDefault();
+  if (!adapter) return;
+  const name = ui.tabsAddName.value.trim().slice(0, 24);
+  const url = normalizeBoardUrl(ui.tabsAddUrl.value);
+  if (!name) {
+    setTabsMgrStatus('先填板块名称', 'err');
+    ui.tabsAddName.focus();
+    return;
+  }
+  if (!url) {
+    setTabsMgrStatus('请填完整的板块地址，例如 https://example.com/forum-2-1.html', 'err');
+    ui.tabsAddUrl.focus();
+    return;
+  }
+  const all = allTabsOf(adapter);
+  const existing = all.find((tab) => tab.url === url);
+  const prefs = readTabPrefs(adapter.id);
+  if (existing) {
+    const key = tabKey(existing);
+    prefs.hidden = prefs.hidden.filter((item) => item !== key);
+    saveTabPrefs(adapter.id, prefs);
+    renderTabsManager();
+    renderTabs();
+    updateActiveTab();
+    setTabsMgrStatus(`「${existing.label}」已经在列表里，已设为显示。`);
+    ui.tabsAddName.value = '';
+    ui.tabsAddUrl.value = '';
+    return;
+  }
+  const id = `custom-${hashText(url)}`;
+  prefs.custom.push({ id, label: name, url });
+  prefs.hidden = prefs.hidden.filter((item) => item !== id);
+  saveTabPrefs(adapter.id, prefs);
+  const keys = orderedAllTabs().map(tabKey);
+  if (!keys.includes(id)) keys.push(id);
+  writeTabOrder(adapter.id, keys);
+  renderTabsManager();
+  renderTabs();
+  updateActiveTab();
+  setTabsMgrStatus(`已添加板块「${name}」。`);
+  ui.tabsAddName.value = '';
+  ui.tabsAddUrl.value = '';
+  ui.tabsAddName.focus();
+}
+
+function resetManagedTabs() {
+  if (!adapter) return;
+  try {
+    localStorage.removeItem(TAB_PREFS_PREFIX + adapter.id);
+    localStorage.removeItem(TAB_ORDER_PREFIX + adapter.id);
+  } catch (_) {
+    // 忽略
+  }
+  renderTabsManager();
+  renderTabs();
+  updateActiveTab();
+  setTabsMgrStatus('已恢复默认板块。');
 }
 
 async function refreshAccount() {
@@ -2350,7 +2743,7 @@ async function go(url, kind, options = {}) {
           return String(raw || '');
         }
       };
-      const hit = (adapter.tabs || []).find((tab) => key(tab.url) === key(url));
+      const hit = allTabsOf(adapter).find((tab) => key(tab.url) === key(url));
       if (hit) activeTabId = hit.id || hit.url;
       else if (tabId) activeTabId = tabId;
     }
@@ -2457,14 +2850,19 @@ function selectForum(id, target) {
   go(entryUrl(found), 'list');
 }
 
-// 进入论坛时默认打开哪个板块：用户拖过顺序，就打开排在第一位那个。
-// 没拖过（本地没有记录）仍走站点的 homeUrl —— 各站首页语义不同，
+// 进入论坛时默认打开哪个板块：用户自己排过、隐藏过或添加过板块，就打开当前显示的第一个。
+// 没动过（本地没有记录）仍走站点的 homeUrl —— 各站首页语义不同，
 // 比如 4D4Y 的首页是「奇客怪谈」，而第一个板块是需登录的 Discovery，
 // 默认换过去就成了「未登录打不开」，属于倒退。
 // 排序第一位恰好是需要登录的板块、又没登录，就顺延到下一个能看的。
+function hasTabCustomization(forumId) {
+  const prefs = readTabPrefs(forumId);
+  return readTabOrder(forumId).length > 0 || prefs.hidden.length > 0 || prefs.custom.length > 0;
+}
+
 function entryUrl(found) {
-  if (!readTabOrder(found.id).length) return found.homeUrl;
-  const tab = orderTabs(found.tabs || [], found.id).find(
+  if (!hasTabCustomization(found.id)) return found.homeUrl;
+  const tab = visibleTabsOf(found).find(
     (item) => item.url && item.action !== 'login' && !(item.authOnly && !loggedIn)
   );
   return tab ? tab.url : found.homeUrl;
@@ -2568,6 +2966,23 @@ function bindEvents() {
   ui.hall.addEventListener('click', (event) => {
     // 刚拖完卡片会补发一个 click，别把它当成“进入论坛”
     if (Date.now() - dragEndedAt < 250) return;
+    // 大厅顶部的新版本横幅：立即更新 / 忽略此版本
+    const updateBtn = event.target.closest('[data-update-act]');
+    if (updateBtn) {
+      event.stopPropagation();
+      const act = updateBtn.dataset.updateAct;
+      if (act === 'install') installPendingUpdate();
+      else if (act === 'dismiss' && pendingUpdate) {
+        dismissedUpdate = pendingUpdate.latest;
+        try {
+          localStorage.setItem('forum-client:update-dismissed', dismissedUpdate);
+        } catch (_) {
+          // 忽略
+        }
+        renderHall();
+      }
+      return;
+    }
     // 大厅标题栏的「添加论坛」
     if (event.target.closest('.hall-add')) {
       openAddModal();
@@ -2628,16 +3043,48 @@ function bindEvents() {
     }
   });
 
-  // 设置弹窗：linux.do 内置代理开关 + 恢复已移除的内置论坛
+  // 设置弹窗：linux.do 内置代理开关、关闭最小化、阅读比例、恢复已移除的内置论坛
   ui.settingsClose.addEventListener('click', closeSettingsModal);
   ui.settingsModal.addEventListener('click', (event) => {
     if (event.target && event.target.dataset && event.target.dataset.close) closeSettingsModal();
   });
   ui.setLinuxdoProxy.addEventListener('click', toggleLinuxdoProxy);
+  ui.setCloseToTray.addEventListener('click', toggleCloseToTray);
+  ui.setReadWidth.addEventListener('input', () => previewReading('readWidth', ui.setReadWidth.value));
+  ui.setReadWidth.addEventListener('change', () => saveReading('readWidth', ui.setReadWidth.value));
+  ui.setReadFont.addEventListener('input', () => previewReading('readFont', ui.setReadFont.value));
+  ui.setReadFont.addEventListener('change', () => saveReading('readFont', ui.setReadFont.value));
   ui.setHiddenList.addEventListener('click', (event) => {
     const btn = event.target.closest('.set-restore-one');
     if (btn) restoreHiddenForums([btn.dataset.restoreId]);
   });
+
+  // 板块管理弹窗：入口按钮 + 勾选显示 / 上移下移 / 添加 / 删除 / 恢复默认
+  ui.tabManageBtn.addEventListener('click', openTabsModal);
+  ui.tabsClose.addEventListener('click', closeTabsModal);
+  ui.tabsDone.addEventListener('click', closeTabsModal);
+  ui.tabsModal.addEventListener('click', (event) => {
+    if (event.target && event.target.dataset && event.target.dataset.close) closeTabsModal();
+  });
+  ui.tabsMgrList.addEventListener('change', (event) => {
+    const box = event.target.closest('input[data-act="toggle"]');
+    if (!box) return;
+    const row = box.closest('.tm-row');
+    if (row) toggleManagedTab(row.dataset.key, box.checked);
+  });
+  ui.tabsMgrList.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-act]');
+    if (!btn) return;
+    const row = btn.closest('.tm-row');
+    const key = row && row.dataset.key;
+    if (!key) return;
+    const act = btn.dataset.act;
+    if (act === 'up') moveManagedTab(key, -1);
+    else if (act === 'down') moveManagedTab(key, 1);
+    else if (act === 'remove') removeManagedTab(key);
+  });
+  ui.tabsAddForm.addEventListener('submit', submitAddTab);
+  ui.tabsReset.addEventListener('click', resetManagedTabs);
 
   // 拖动排序：拖动中实时把卡片插到目标位置，松手才落盘。
   ui.hall.addEventListener('dragstart', (event) => {
@@ -3189,6 +3636,15 @@ function bindEvents() {
       return;
     }
 
+    // 板块管理弹窗同理
+    if (!ui.tabsModal.classList.contains('hidden')) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeTabsModal();
+      }
+      return;
+    }
+
     // Ctrl/⌘ + K：任何位置都能呼出论坛切换面板
     if ((event.ctrlKey || event.metaKey) && (event.key === 'k' || event.key === 'K')) {
       event.preventDefault();
@@ -3329,40 +3785,70 @@ function bindEvents() {
   });
 }
 
-// 自动更新：主进程扫更新目录，发现比当前版本高的安装包就推过来，
-// 顶栏冒出一个胶囊，点一下静默装好并自动重启。平时完全看不见。
+// 自动更新：主进程查本地更新目录 + GitHub Releases，发现比当前版本高的版本就推过来，
+// 顶栏冒出胶囊、大厅主页出现横幅，点一下下载后静默装好并自动重启。
+async function installPendingUpdate() {
+  const info = pendingUpdate;
+  const chip = ui.updateChip;
+  if (!info || !info.hasUpdate || updateInstalling) return;
+  updateInstalling = true;
+  updateError = '';
+  if (chip) {
+    chip.dataset.busy = '1';
+    chip.classList.add('is-busy');
+    chip.classList.remove('hidden');
+    ui.updateText.textContent = '正在下载…';
+  }
+  if (inHall) renderHall();
+  try {
+    const res = await window.forumApi.installUpdate();
+    if (res && res.ok === false) throw new Error(res.reason || '安装失败');
+    ui.updateText.textContent = '即将重启…';
+    const btn = ui.hall.querySelector('.update-banner-btn.primary');
+    if (btn) btn.textContent = '即将重启…';
+  } catch (err) {
+    updateInstalling = false;
+    updateError = friendlyError(err);
+    if (chip) {
+      delete chip.dataset.busy;
+      chip.classList.remove('is-busy');
+      ui.updateText.textContent = `更新 ${info.latest}`;
+      chip.title = `更新失败：${updateError}`;
+    }
+    if (inHall) renderHall();
+  }
+}
+
 function setupUpdater() {
   const chip = ui.updateChip;
   if (!chip || !window.forumApi || typeof window.forumApi.checkUpdate !== 'function') return;
-  let target = null;
 
   const show = (info) => {
     if (!info || !info.hasUpdate) return;
-    target = info;
+    if (!pendingUpdate || info.latest !== pendingUpdate.latest) updateError = '';
+    pendingUpdate = info;
     ui.updateText.textContent = `更新 ${info.latest}`;
     chip.title = `发现新版本 ${info.latest}（当前 ${info.current}），点击安装`;
     chip.classList.remove('hidden');
+    if (inHall) renderHall();
   };
 
-  chip.addEventListener('click', async () => {
-    if (!target || chip.dataset.busy === '1') return;
-    chip.dataset.busy = '1';
-    chip.classList.add('is-busy');
-    ui.updateText.textContent = '正在安装…';
-    try {
-      const res = await window.forumApi.installUpdate();
-      if (res && res.ok === false) throw new Error(res.reason || '安装失败');
-      ui.updateText.textContent = '即将重启…';
-    } catch (err) {
-      delete chip.dataset.busy;
-      chip.classList.remove('is-busy');
-      ui.updateText.textContent = `更新 ${target.latest}`;
-      chip.title = `更新失败：${err && err.message ? err.message : '未知错误'}`;
-    }
-  });
+  chip.addEventListener('click', installPendingUpdate);
 
   window.forumApi.onUpdateFound(show);
   window.forumApi.checkUpdate().then(show).catch(() => {});
+
+  // 下载进度：把顶栏胶囊和大厅横幅按钮的文案一起更新
+  if (typeof window.forumApi.onUpdateProgress === 'function') {
+    window.forumApi.onUpdateProgress((progress) => {
+      if (!progress) return;
+      const pct = progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
+      const label = pct ? `下载中 ${pct}%` : '正在下载…';
+      if (chip.dataset.busy === '1') ui.updateText.textContent = label;
+      const btn = ui.hall.querySelector('.update-banner-btn.primary');
+      if (btn) btn.textContent = label;
+    });
+  }
 
   // 主题浮层底部：当前版本 + 手动检查
   if (ui.appVersion && typeof window.forumApi.version === 'function') {

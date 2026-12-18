@@ -14,6 +14,14 @@ const { spawn } = require('child_process');
 // 小于这个体积的一定不是安装包（防呆，避免把零碎文件当更新）
 const MIN_INSTALLER_SIZE = 20 * 1024 * 1024;
 
+// 默认从 GitHub Releases 查最新版：别人从 Release 下载安装后，也能收到后续更新。
+// 旧的本地更新目录 / update.json 自定义源仍然保留，几路来源一起挑版本最高的。
+const DEFAULT_REPO = 'wshhxx/forum-client-desktop';
+const GITHUB_API = 'https://api.github.com';
+const UA = 'Forum-Client';
+const GITHUB_TTL = 30 * 1000;
+let githubCache = { key: '', at: 0, value: null };
+
 function versionParts(text) {
   const m = String(text == null ? '' : text).match(/(\d+)\.(\d+)\.(\d+)/);
   if (!m) return null;
@@ -29,6 +37,55 @@ function compareVersion(a, b) {
     if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
   }
   return 0;
+}
+
+// tag_name 可能是 v1.1.31-manage 这类带后缀的格式，只取 x.y.z
+function cleanTag(tag) {
+  const m = String(tag == null ? '' : tag).match(/(\d+)\.(\d+)\.(\d+)/);
+  return m ? `${m[1]}.${m[2]}.${m[3]}` : '';
+}
+
+// 从 Release 资产里挑 Windows 安装版：
+// 排除 portable（不能自我覆盖升级）和 blockmap，优先标准命名 ForumClient-x.y.z-x64.exe
+function pickReleaseAsset(assets) {
+  const list = (Array.isArray(assets) ? assets : []).filter(
+    (asset) => asset && asset.name && asset.browser_download_url
+  );
+  const installers = list.filter(
+    (asset) => /\.exe$/i.test(asset.name) && !/portable/i.test(asset.name) && !/blockmap/i.test(asset.name)
+  );
+  const exact = installers.find((asset) => /^ForumClient-\d+\.\d+\.\d+-x64\.exe$/i.test(asset.name));
+  if (exact) return exact;
+  const x64 = installers.find((asset) => /(?:^|[-_.])x64(?:[-_.]|\.)\w*\.exe$/i.test(asset.name));
+  return x64 || installers[0] || null;
+}
+
+// GitHub /releases/latest 的响应 → 更新候选；纯函数，方便单测
+function parseRelease(input) {
+  let data = input;
+  if (typeof input === 'string') {
+    try {
+      data = JSON.parse(input);
+    } catch (_) {
+      return null;
+    }
+  }
+  if (!data || typeof data !== 'object' || data.draft || data.prerelease) return null;
+  const version = cleanTag(data.tag_name || data.name);
+  if (!version) return null;
+  const asset = pickReleaseAsset(data.assets);
+  if (!asset) return null;
+  return {
+    version,
+    file: '',
+    url: asset.browser_download_url,
+    assetName: asset.name,
+    size: Number(asset.size || 0),
+    notes: String(data.body || '').trim(),
+    htmlUrl: data.html_url || '',
+    source: 'github',
+    feed: 'github'
+  };
 }
 
 function updatesDir() {
@@ -78,7 +135,7 @@ function scanDir(dir, options = {}) {
   return out;
 }
 
-function httpGet(url, timeout = 8000) {
+function httpGet(url, timeout = 8000, headers = {}) {
   return new Promise((resolve, reject) => {
     let req;
     try {
@@ -86,6 +143,12 @@ function httpGet(url, timeout = 8000) {
     } catch (err) {
       reject(err);
       return;
+    }
+    try {
+      req.setHeader('User-Agent', UA);
+      for (const [key, value] of Object.entries(headers || {})) req.setHeader(key, value);
+    } catch (_) {
+      // 个别环境不允许改头，按默认请求继续
     }
     const timer = setTimeout(() => {
       try {
@@ -117,16 +180,35 @@ function httpGet(url, timeout = 8000) {
 
 function httpDownload(url, dest, onProgress) {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      try {
+        fs.rmSync(dest, { force: true });
+      } catch (_) {
+        // 清理半截文件失败不影响报错
+      }
+      reject(err);
+    };
     let req;
     try {
       req = net.request(url);
     } catch (err) {
-      reject(err);
+      fail(err);
       return;
+    }
+    try {
+      req.setHeader('User-Agent', UA);
+      req.setHeader('Accept', 'application/octet-stream');
+    } catch (_) {
+      // 忽略
     }
     req.on('response', (res) => {
       if (res.statusCode !== 200) {
-        reject(new Error(`下载失败（HTTP ${res.statusCode}）`));
+        res.on('data', () => {});
+        res.on('end', () => fail(new Error(`下载失败（HTTP ${res.statusCode}）`)));
+        res.on('error', () => fail(new Error(`下载失败（HTTP ${res.statusCode}）`)));
         return;
       }
       const total = Number(res.headers['content-length'] || 0);
@@ -138,11 +220,16 @@ function httpDownload(url, dest, onProgress) {
         if (typeof onProgress === 'function') onProgress({ done, total });
       });
       res.on('end', () => {
-        out.end(() => resolve({ file: dest, size: done }));
+        out.end(() => {
+          if (settled) return;
+          settled = true;
+          resolve({ file: dest, size: done });
+        });
       });
-      out.on('error', reject);
+      res.on('error', fail);
+      out.on('error', fail);
     });
-    req.on('error', reject);
+    req.on('error', fail);
     req.end();
   });
 }
@@ -167,20 +254,53 @@ async function checkHttp(feed) {
     url: /^https?:/i.test(meta.file) ? meta.file : `${base}/${fileName}`,
     size: Number(meta.size || 0),
     notes: meta.notes || '',
+    source: 'http',
     feed
   };
 }
 
+// GitHub Releases 最新版：别人从 GitHub 下载安装后也能在应用里看到更新。
+async function checkGitHub(repo, options = {}) {
+  const name = String(repo || DEFAULT_REPO);
+  if (typeof net === 'undefined' || !net || typeof net.request !== 'function') return null;
+  const now = Date.now();
+  if (githubCache.key === name && now - githubCache.at < GITHUB_TTL) return githubCache.value;
+  const base = String(options.apiBase || GITHUB_API).replace(/\/+$/, '');
+  const url = `${base}/repos/${name}/releases/latest`;
+  const res = await httpGet(url, Number(options.timeout) || 6000, {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  });
+  if (res.status !== 200) return null;
+  const parsed = parseRelease(res.body.toString('utf8'));
+  if (parsed) parsed.feed = `github:${name}`;
+  githubCache = { key: name, at: now, value: parsed };
+  return parsed;
+}
+
 async function check(options = {}) {
-  const current = options.current || app.getVersion();
+  let current = options.current;
+  if (!current) {
+    try {
+      current = app.getVersion();
+    } catch (_) {
+      current = '0.0.0';
+    }
+  }
   const config = readConfig();
   const feeds = [];
   if (options.feed) feeds.push(String(options.feed));
-  else if (config.feed) feeds.push(String(config.feed));
-  try {
-    feeds.push(updatesDir());
-  } catch (_) {
-    // 没有 electron 的环境（单测）只跑显式给的 feed
+  else {
+    if (config.feed) feeds.push(String(config.feed));
+    try {
+      feeds.push(updatesDir());
+    } catch (_) {
+      // 没有 electron 的环境（单测）只跑显式给的 feed
+    }
+    // 默认同时查 GitHub Releases；update.json 写 "github": false 可以关掉
+    if (options.github !== false && config.github !== false) {
+      feeds.push(`github:${String(config.repo || DEFAULT_REPO)}`);
+    }
   }
 
   const found = [];
@@ -192,8 +312,17 @@ async function check(options = {}) {
       } catch (_) {
         // 单个源失败不影响其它源
       }
+    } else if (/^github:/i.test(feed)) {
+      try {
+        const remote = await checkGitHub(feed.slice(7), { apiBase: options.apiBase, timeout: options.timeout });
+        if (remote) found.push(remote);
+      } catch (_) {
+        // GitHub 不通（被墙/限流）时静默跳过，本地目录源照常工作
+      }
     } else {
-      found.push(...scanDir(feed, { minSize: options.minSize }));
+      for (const item of scanDir(feed, { minSize: options.minSize })) {
+        found.push({ ...item, source: 'dir' });
+      }
     }
   }
 
@@ -218,6 +347,9 @@ async function check(options = {}) {
     // file 为空表示要走 url 下载
     file: best ? best.file || '' : '',
     url: best ? best.url || '' : '',
+    source: best ? best.source || '' : '',
+    assetName: best ? best.assetName || '' : '',
+    htmlUrl: best ? best.htmlUrl || '' : '',
     dir
   };
 }
@@ -278,18 +410,31 @@ async function prepare(info, onProgress) {
   const dir = updatesDir();
   fs.mkdirSync(dir, { recursive: true });
   const dest = path.join(dir, `ForumClient-${info.latest}-x64.exe`);
-  await httpDownload(info.url, dest, onProgress);
+  const got = await httpDownload(info.url, dest, onProgress);
+  if (!got || got.size < MIN_INSTALLER_SIZE) {
+    try {
+      fs.rmSync(dest, { force: true });
+    } catch (_) {
+      // 忽略
+    }
+    throw new Error('更新包下载不完整，请稍后重试');
+  }
   return { ...info, file: dest };
 }
 
 module.exports = {
   compareVersion,
   versionParts,
+  cleanTag,
+  pickReleaseAsset,
+  parseRelease,
+  checkGitHub,
   scanDir,
   check,
   prepare,
   install,
   rememberInstallDir,
   updatesDir,
+  DEFAULT_REPO,
   MIN_INSTALLER_SIZE
 };

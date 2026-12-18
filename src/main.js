@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, ipcMain, shell, Menu, clipboard, session, screen, net } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, clipboard, session, screen, net, Tray, nativeImage } = require('electron');
 const {
   getAdapters,
   getAdapter,
@@ -204,6 +204,9 @@ function warmChromiumSites() {
 let mainWindow = null;
 let loginWindow = null;
 let adapters = [];
+// 托盘与「关闭即最小化」：点右上角关闭默认隐藏到托盘，托盘菜单里才真正退出
+let tray = null;
+let isQuitting = false;
 
 /* --------------------------------------------------------------------------
    窗口状态：记住大小 / 位置 / 最大化，以及上次用的背景主题。
@@ -892,6 +895,58 @@ async function loadPage(adapter, url, kind, options = {}) {
   return startLoad(adapter, requested, kind, pageKind);
 }
 
+/* --------------------------------------------------------------------------
+   托盘：关闭按钮默认最小化到托盘，而不是退出
+   -------------------------------------------------------------------------- */
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (!mainWindow.isVisible()) mainWindow.show();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+}
+
+function createTray() {
+  if (tray) return true;
+  try {
+    const ico = path.join(__dirname, '../build/icon.ico');
+    let image = nativeImage.createFromPath(ico);
+    if (!image || image.isEmpty()) {
+      image = nativeImage.createFromPath(path.join(__dirname, '../build/icon.png'));
+    }
+    if (!image || image.isEmpty()) return false;
+    try {
+      const small = image.resize({ width: 16, height: 16 });
+      if (small && !small.isEmpty()) image = small;
+    } catch (_) {
+      // 原图直接用也可以
+    }
+    tray = new Tray(image);
+    tray.setToolTip('Forum Client');
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: '显示主窗口', click: () => showMainWindow() },
+        { type: 'separator' },
+        {
+          label: '退出 Forum Client',
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          }
+        }
+      ])
+    );
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+    return true;
+  } catch (_) {
+    tray = null;
+    return false;
+  }
+}
+
 // 大厅卡片需要的一份视图数据（forum:list 与添加成功后的回包共用）
 async function adapterEntry(adapter) {
   const view = adapter.id === 'hupu' ? hupuStaticView(adapter) : await dynamicView(adapter);
@@ -909,6 +964,17 @@ async function adapterEntry(adapter) {
     loggedIn: isLoggedIn(adapter.id),
     custom: Boolean(adapter.custom)
   };
+}
+
+// 更新检查去重：启动定时器、界面初始化、点击安装共用同一次请求
+let updateCheckPromise = null;
+function checkUpdates() {
+  if (!updateCheckPromise) {
+    updateCheckPromise = updater.check().finally(() => {
+      updateCheckPromise = null;
+    });
+  }
+  return updateCheckPromise;
 }
 
 function registerIpc() {
@@ -1020,22 +1086,36 @@ function registerIpc() {
     return { ok: true, restored };
   });
 
-  // 大厅「设置」弹窗：linux.do 内置代理开关 + 被移除的内置论坛
-  ipcMain.handle('forum:get-settings', async () => {
+  // 设置弹窗：linux.do 内置代理开关、关闭最小化、阅读比例、被移除的内置论坛
+  const settingsPayload = () => {
     const state = settings.getAll();
     return {
       linuxdoBuiltinProxy: state.linuxdoBuiltinProxy,
+      closeToTray: state.closeToTray,
+      readWidth: state.readWidth,
+      readFont: state.readFont,
       hidden: hiddenAdapters(),
       builtins: builtinAdapters()
     };
-  });
+  };
 
-  // 目前只开放一个运行时可改的开关：linux.do 是否走内置 DoH + ECH 通道。
+  ipcMain.handle('forum:get-settings', async () => settingsPayload());
+
+  // 运行时可改的设置项
   ipcMain.handle('forum:set-setting', async (_event, payload) => {
     const key = payload && payload.key;
-    if (key !== 'linuxdoBuiltinProxy') throw new Error('不支持的设置项');
-    const enabled = Boolean(payload.value);
-    settings.set(key, enabled);
+    const allowed = ['linuxdoBuiltinProxy', 'closeToTray', 'readWidth', 'readFont'];
+    if (!allowed.includes(key)) throw new Error('不支持的设置项');
+    let value = payload.value;
+    if (key === 'linuxdoBuiltinProxy' || key === 'closeToTray') value = Boolean(value);
+    else if (key === 'readWidth') value = settings.clampNumber(value, 100, 60, 140);
+    else if (key === 'readFont') value = settings.clampNumber(value, 100, 85, 130);
+    settings.set(key, value);
+
+    // 只有 linux.do 代理开关需要重载适配器与安全 DNS；其余设置直接落盘返回
+    if (key !== 'linuxdoBuiltinProxy') return settingsPayload();
+
+    const enabled = value;
     reloadAdapters();
     adapters = getAdapters();
 
@@ -1058,12 +1138,7 @@ function registerIpc() {
       }
       if (enabled) warmChromiumSites();
     }
-    const state = settings.getAll();
-    return {
-      linuxdoBuiltinProxy: state.linuxdoBuiltinProxy,
-      hidden: hiddenAdapters(),
-      builtins: builtinAdapters()
-    };
+    return settingsPayload();
   });
 
   ipcMain.handle('forum:auth-status', (_event, id) => isLoggedIn(id));
@@ -1148,14 +1223,14 @@ function registerIpc() {
 
   ipcMain.handle('forum:open-external', (_event, url) => safeExternal(url));
 
-  // 自动更新：查更新目录（默认 %APPDATA%\forum-client\updates）。
-  // 找到比当前版本高的安装包就交给界面，界面上冒出一个小胶囊。
+  // 自动更新：本地更新目录 + GitHub Releases（默认同时查），找到更高版本就交给界面。
+  // 多个调用点（启动定时器 / 界面初始化 / 点击安装）共用一次请求，避免重复打 GitHub API。
   ipcMain.handle('forum:version', () => app.getVersion());
 
-  ipcMain.handle('forum:update-check', async () => updater.check());
+  ipcMain.handle('forum:update-check', async () => checkUpdates());
 
   ipcMain.handle('forum:update-install', async (event) => {
-    const info = await updater.check();
+    const info = await checkUpdates();
     if (!info.hasUpdate) return { ok: false, reason: '已经是最新版本' };
     const ready = await updater.prepare(info, (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send('forum:update-progress', progress);
@@ -1245,7 +1320,16 @@ function createWindow() {
 
   mainWindow.on('resize', scheduleSaveBounds);
   mainWindow.on('move', scheduleSaveBounds);
-  mainWindow.on('close', saveWindowState);
+  // 关闭按钮：默认隐藏到托盘（相当于最小化），设置里关掉后才是直接退出。
+  // 真正退出（托盘菜单 / 更新安装）会先把 isQuitting 置位，让 close 直接放行。
+  mainWindow.on('close', (event) => {
+    saveWindowState();
+    if (isQuitting) return;
+    if (settings.getAll().closeToTray === false) return;
+    event.preventDefault();
+    if (createTray()) mainWindow.hide();
+    else mainWindow.minimize();
+  });
 
   // 补发加载期间被暂存的登录态变化
   mainWindow.webContents.on('did-finish-load', () => {
@@ -1371,10 +1455,10 @@ async function primeAuthFromCookies() {
       warmChromiumSites();
     }, 1200);
 
-    // 启动 5 秒后瞄一眼更新目录：有新版就推到界面，没就静悄悄什么都不做
+    // 启动 5 秒后瞄一眼更新源（本地目录 + GitHub Releases）：
+    // 有新版就推到界面（顶栏胶囊 + 大厅横幅），没就静悄悄什么都不做
     setTimeout(() => {
-      updater
-        .check()
+      checkUpdates()
         .then((info) => {
           if (!info.hasUpdate) return;
           if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1386,6 +1470,7 @@ async function primeAuthFromCookies() {
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      else showMainWindow();
     });
   });
 })();
@@ -1394,6 +1479,8 @@ async function primeAuthFromCookies() {
 // persist: 分区平时会自动落盘，但强制结束进程、断电或更新覆盖安装时可能丢掉最近的写入，
 // 结果就是“昨天还好好的，今天一开全要重新登录”。
 app.on('before-quit', () => {
+  // 先把「真正退出」标出来：否则 close 事件会以为用户只是点关闭，又把窗口藏回托盘
+  isQuitting = true;
   for (const adapter of adapters) {
     try {
       const ses = adapterSession(adapter);
