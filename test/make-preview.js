@@ -437,20 +437,20 @@ const mock = `
     setTheme: () => {},
     onAuthChanged: () => {},
     // 自动更新：带 ?updater=1 才模拟「有新版本」，免得每张预览图都挂着胶囊
-    version: async () => '1.1.37',
+    version: async () => '1.1.38',
     checkUpdate: async () =>
       new URLSearchParams(location.search).get('updater') === '1'
         ? {
-            current: '1.1.37',
-            latest: '1.1.38',
+            current: '1.1.38',
+            latest: '1.1.39',
             hasUpdate: true,
             size: 104993623,
             source: 'github',
-            notes: '适配 760 最小窗口到 4K：窄窗口收紧顶栏与页边距，大屏卡片、图标与字号按档放大。',
+            notes: '只允许运行一个客户端：再次打开会把已有窗口叫到前台；重新绘制托盘图标，通知区更清晰。',
             dir: 'C:/Users/demo/AppData/Roaming/forum-client/updates'
           }
-        : { current: '1.1.37', latest: '1.1.37', hasUpdate: false },
-    installUpdate: async () => ({ ok: true, version: '1.1.38' }),
+        : { current: '1.1.38', latest: '1.1.38', hasUpdate: false },
+    installUpdate: async () => ({ ok: true, version: '1.1.39' }),
     onUpdateFound: () => {},
     onUpdateProgress: () => {}
   };

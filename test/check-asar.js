@@ -357,6 +357,21 @@ const checks = {
     /@media \(min-width: 2200px\)[\s\S]*?grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/.test(css) &&
     /@media \(min-width: 3000px\)[\s\S]*?grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/.test(css),
   '窄窗顶栏收紧不溢出': /@media \(max-width: 920px\)[\s\S]*?\.account-name,[\s\S]*?display: none/.test(css) &&
-    /@media \(max-width: 920px\)[\s\S]*?\.forum-btn \{[\s\S]*?max-width: 150px/.test(css)
+    /@media \(max-width: 920px\)[\s\S]*?\.forum-btn \{[\s\S]*?max-width: 150px/.test(css),
+  // 本轮：单实例运行 + 托盘图标清晰化
+  '单实例锁与再次启动聚焦': /requestSingleInstanceLock/.test(main) && /app\.on\('second-instance'/.test(main) &&
+    /pendingFocus/.test(main) && /flashFrame/.test(main) && /app\.quit\(\);\s*return;/.test(main),
+  '托盘图标按倍率提供清晰 PNG': /function trayImage/.test(main) && /addRepresentation/.test(main) &&
+    /tray-\$\{size\}\.png/.test(main) && /\[1, 16\]/.test(main) && /\[3, 48\]/.test(main),
+  '托盘图标资源已打包': (() => {
+    try {
+      const p16 = asar.extractFile(root, 'build\\tray-16.png');
+      const p32 = asar.extractFile(root, 'build\\tray-32.png');
+      const ico = asar.extractFile(root, 'build\\icon.ico');
+      return p16.readUInt32BE(16) === 16 && p32.readUInt32BE(16) === 32 && ico.readUInt16LE(4) >= 6;
+    } catch (_) {
+      return false;
+    }
+  })()
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

@@ -207,6 +207,8 @@ let adapters = [];
 // 托盘与「关闭即最小化」：点右上角关闭默认隐藏到托盘，托盘菜单里才真正退出
 let tray = null;
 let isQuitting = false;
+// 单实例：主窗口还没建好时又被启动了一次，等窗口出来后再把它叫到前台
+let pendingFocus = false;
 
 /* --------------------------------------------------------------------------
    窗口状态：记住大小 / 位置 / 最大化，以及上次用的背景主题。
@@ -936,21 +938,52 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
-function createTray() {
-  if (tray) return true;
-  try {
-    const ico = path.join(__dirname, '../build/icon.ico');
-    let image = nativeImage.createFromPath(ico);
-    if (!image || image.isEmpty()) {
-      image = nativeImage.createFromPath(path.join(__dirname, '../build/icon.png'));
-    }
-    if (!image || image.isEmpty()) return false;
+// 托盘图标：通知区实际只显示 16~48 物理像素（随系统缩放 100%~300% 变化）。
+// 以前是把 256×256 的图标硬缩到 16×16，边缘和气泡里的横线会糊成一团；
+// 现在按 Windows 的缩放档位准备 16/20/24/32/40/48 六张预先裁边、按面积平均缩好的 PNG，
+// 全部作为同一个 nativeImage 的倍率表示交给系统，哪一档就取哪一张原图，不再二次缩放。
+function trayImage() {
+  const dir = path.join(__dirname, '../build');
+  const reps = [
+    [1, 16],
+    [1.25, 20],
+    [1.5, 24],
+    [2, 32],
+    [2.5, 40],
+    [3, 48]
+  ];
+  const image = nativeImage.createEmpty();
+  let added = 0;
+  for (const [scaleFactor, size] of reps) {
     try {
-      const small = image.resize({ width: 16, height: 16 });
-      if (small && !small.isEmpty()) image = small;
+      const file = path.join(dir, `tray-${size}.png`);
+      if (!fs.existsSync(file)) continue;
+      image.addRepresentation({ scaleFactor, width: size, height: size, buffer: fs.readFileSync(file) });
+      added += 1;
+    } catch (_) {
+      // 单张缺失时继续尝试其它档位
+    }
+  }
+  if (added) return image;
+  // 兜底：老版本资源或开发环境缺文件时，仍保证托盘能显示
+  let fallback = nativeImage.createFromPath(path.join(dir, 'tray.ico'));
+  if (!fallback || fallback.isEmpty()) fallback = nativeImage.createFromPath(path.join(dir, 'icon.png'));
+  if (fallback && !fallback.isEmpty()) {
+    try {
+      const small = fallback.resize({ width: 16, height: 16 });
+      if (small && !small.isEmpty()) fallback = small;
     } catch (_) {
       // 原图直接用也可以
     }
+  }
+  return fallback;
+}
+
+function createTray() {
+  if (tray) return true;
+  try {
+    const image = trayImage();
+    if (!image || image.isEmpty()) return false;
     tray = new Tray(image);
     tray.setToolTip('Forum Client');
     tray.setContextMenu(
@@ -1569,6 +1602,7 @@ function createWindow() {
   mainWindow.on('move', scheduleSaveBounds);
   // 从托盘/后台切回窗口时顺手复查一次更新（10 分钟节流，且隔 1.5 秒再查，不挡窗口）
   mainWindow.on('focus', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false);
     if (!autoUpdateEnabled()) return;
     if (lastAutoCheckAt && Date.now() - lastAutoCheckAt < UPDATE_REFRESH_MS) return;
     scheduleAutoUpdate(UPDATE_FIRST_DELAY);
@@ -1678,6 +1712,22 @@ async function primeAuthFromCookies() {
 }
 
 (async () => {
+  // 单实例：客户端已经开着时再次双击快捷方式 / 从开始菜单启动，只把已有窗口叫到最前面，
+  // 不再开第二个界面。拿不到锁的第二个进程在这里直接退出（不会再建窗口）。
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+    return;
+  }
+  app.on('second-instance', () => {
+    if (!app.isReady() || !mainWindow || mainWindow.isDestroyed()) {
+      // 主窗口还在启动中：等 createWindow 完成后由 pendingFocus 接力
+      pendingFocus = true;
+      return;
+    }
+    showMainWindow();
+    if (process.platform === 'win32' && !mainWindow.isFocused()) mainWindow.flashFrame(true);
+  });
+
   // DoH 预解析放在 ready 之前，Chromium 才能应用 host-resolver-rules。
   await Promise.race([
     prepareDnsRules(),
@@ -1703,6 +1753,10 @@ async function primeAuthFromCookies() {
     // 窗口先出来，别让登录态校正的几次网络请求挡住首屏。
     // 校正结果随后写回并通过 forum:auth-changed 通知界面。
     createWindow();
+    if (pendingFocus) {
+      pendingFocus = false;
+      showMainWindow();
+    }
     setTimeout(() => {
       warmUpSessions().catch(() => {});
       warmChromiumSites();
