@@ -2,7 +2,7 @@
 
 // 1.1.38 单实例 + 托盘图标验证（真实 Electron 主进程 + 渲染层）：
 //   1) 主窗口隐藏到托盘后再次启动第二个实例：第二个进程退出、不新开窗口，原窗口被叫回前台
-//   2) 托盘图标按 Windows 缩放档位提供 16/20/24/32/40/48 六张清晰 PNG，多倍率合一
+//   2) 托盘图标：16~64px 十一档 PNG + 13 档 tray.ico（小图 32 位 BMP 条目），Windows 走 ICO 路径图按像素取图
 //   env -u NODE_OPTIONS -u ELECTRON_RUN_AS_NODE FC_SOFT_GL=1 npx electron test/probe-138-single-tray.js
 const fs = require('fs');
 const os = require('os');
@@ -100,8 +100,8 @@ function launchSecond() {
   checks['原窗口被叫回前台（托盘里重新显示）'] = win.isVisible() === true && win.isDestroyed() === false && shown.length > before;
   checks['原窗口未最小化'] = win.isMinimized() === false;
 
-  // --- 托盘图标资源：六档尺寸齐全且像素尺寸准确 ---
-  const sizes = [16, 20, 24, 32, 40, 48];
+  // --- 托盘图标资源：各缩放档位尺寸齐全且像素尺寸准确 ---
+  const sizes = [16, 20, 24, 28, 32, 36, 40, 44, 48, 56, 64];
   const iconInfo = [];
   for (const size of sizes) {
     const file = path.join(root, 'build', `tray-${size}.png`);
@@ -114,7 +114,7 @@ function launchSecond() {
     }
     iconInfo.push({ size, exists, w, h });
   }
-  checks['托盘六档 PNG 齐全且尺寸正确'] = iconInfo.every((i) => i.exists && i.w === i.size && i.h === i.size);
+  checks['托盘 PNG 十一档尺寸齐全（16~64px）'] = iconInfo.every((i) => i.exists && i.w === i.size && i.h === i.size);
 
   // 16px 图标应当是蓝色主调并带白色气泡（不是空白或褪色图）
   const png16 = fs.readFileSync(path.join(root, 'build', 'tray-16.png'));
@@ -141,8 +141,65 @@ function launchSecond() {
     });
   }
   const scales = trayImage.getScaleFactors();
-  checks['多倍率托盘图（1x~3x 六个表示）'] = !trayImage.isEmpty() && trayImage.getSize().width === 16 &&
+  checks['多倍率托盘图（1x~3x 六个表示，非 Windows 兜底）'] = !trayImage.isEmpty() && trayImage.getSize().width === 16 &&
     [1, 1.25, 1.5, 2, 2.5, 3].every((s) => scales.includes(s));
+
+  // --- 1.1.40：Windows 托盘改为 .ico 路径图，按通知区物理像素原样取图 ---
+  // Electron 的 Tray 在 Windows 上走 NativeImage::GetHICON(SM_CXSMICON)：只有 .ico 路径图
+  // 才会 ReadICOFromPath(size) → LoadImage 取对应条目；multirep 会落到 16px 的 1x 位图，
+  // 被系统拉伸到 32px 发虚。这里核对 tray.ico 各档位齐全、小图是未压缩 BMP 条目、像素正确。
+  const parseIco = (buf) => {
+    const map = {};
+    const n = buf.readUInt16LE(4);
+    for (let i = 0; i < n; i += 1) {
+      const o = 6 + i * 16;
+      const size = buf[o] === 0 ? 256 : buf[o];
+      const len = buf.readUInt32LE(o + 8);
+      const off = buf.readUInt32LE(o + 12);
+      map[size] = buf.slice(off, off + len);
+    }
+    return map;
+  };
+  const trayPngSizes = [16, 20, 24, 28, 32, 36, 40, 44, 48, 56, 64];
+  const trayIco = parseIco(fs.readFileSync(path.join(root, 'build', 'tray.ico')));
+  const expectIcoSizes = trayPngSizes.concat([128, 256]);
+  const icoOk = expectIcoSizes.every((size) => {
+    const entry = trayIco[size];
+    if (!entry) return false;
+    if (size <= 64) {
+      return entry.readUInt32LE(0) === 40 && entry.readInt32LE(4) === size &&
+        entry.readInt32LE(8) === size * 2 && entry.readUInt16LE(14) === 32;
+    }
+    return entry.slice(0, 8).toString('hex') === '89504e470d0a1a0a';
+  });
+  checks['托盘 ICO 覆盖 16~256 十三档（≤64px 为未压缩 BMP 条目）'] = icoOk;
+
+  // Windows 实际加载路径：ico 路径创建 NativeImage（hicon_path_）应成功且非空
+  const icoNative = nativeImage.createFromPath(path.join(root, 'build', 'tray.ico'));
+  checks['托盘 ICO 可直接作为 NativeImage 路径图加载'] = !icoNative.isEmpty() && icoNative.getSize().width >= 16;
+
+  // 200% 缩放下通知区取 32px 条目：从 BMP 条目解出像素，应为蓝色主体 + 白色气泡
+  const entry32 = trayIco[32];
+  const px32 = Buffer.alloc(32 * 32 * 4);
+  for (let y = 0; y < 32; y += 1) {
+    for (let x = 0; x < 32; x += 1) {
+      const s = 40 + ((31 - y) * 32 + x) * 4;
+      const d = (y * 32 + x) * 4;
+      px32[d] = entry32[s + 2];
+      px32[d + 1] = entry32[s + 1];
+      px32[d + 2] = entry32[s];
+      px32[d + 3] = entry32[s + 3];
+    }
+  }
+  let blue32 = 0, white32 = 0, opaque32 = 0;
+  for (let i = 0; i < px32.length; i += 4) {
+    const r = px32[i], g = px32[i + 1], b = px32[i + 2], a = px32[i + 3];
+    if (a < 200) continue;
+    opaque32 += 1;
+    if (b > 150 && b - r > 60) blue32 += 1;
+    if (r > 200 && g > 200 && b > 200) white32 += 1;
+  }
+  checks['32px 托盘条目蓝色主体与白色气泡清晰可辨'] = opaque32 >= 900 && blue32 >= 600 && white32 >= 80;
 
   // ICO 仍保留全部尺寸，应用图标/快捷方式不回退
   const ico = fs.readFileSync(path.join(root, 'build', 'icon.ico'));

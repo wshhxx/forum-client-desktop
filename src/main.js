@@ -938,12 +938,23 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
-// 托盘图标：通知区实际只显示 16~48 物理像素（随系统缩放 100%~300% 变化）。
-// 以前是把 256×256 的图标硬缩到 16×16，边缘和气泡里的横线会糊成一团；
-// 现在按 Windows 的缩放档位准备 16/20/24/32/40/48 六张预先裁边、按面积平均缩好的 PNG，
-// 全部作为同一个 nativeImage 的倍率表示交给系统，哪一档就取哪一张原图，不再二次缩放。
+// 托盘图标：通知区只显示 16×DPI 的物理像素（100%=16 … 200%=32 … 300%=48）。
+// Windows 上 Electron 的 Tray 把 NativeImage 转成 HICON 时调用
+// NativeImage::GetHICON(GetSystemMetrics(SM_CXSMICON))：只有由 .ico 文件路径创建的
+// NativeImage 才会走 ReadICOFromPath(size) → LoadImage(..., size, size)，按通知区实际像素
+// 从 ICO 里取对应条目；而 addRepresentation 拼出来的 NativeImage 会落到 AsBitmap() 的
+// 1x 小图（16px），系统再把 16px 拉到 32px 显示，在高缩放下一直发虚。
+// 所以 Windows 直接交给系统多尺寸 tray.ico（16~64 为未压缩 32 位 BMP 条目），
+// 其余平台/缺文件时再退回多倍率 PNG 表示。
 function trayImage() {
   const dir = path.join(__dirname, '../build');
+  if (process.platform === 'win32') {
+    const ico = path.join(dir, 'tray.ico');
+    if (fs.existsSync(ico)) {
+      const fromIco = nativeImage.createFromPath(ico);
+      if (fromIco && !fromIco.isEmpty()) return fromIco;
+    }
+  }
   const reps = [
     [1, 16],
     [1.25, 20],

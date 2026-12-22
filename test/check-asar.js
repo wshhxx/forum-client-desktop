@@ -381,6 +381,29 @@ const checks = {
   // 本轮：选中文字后不再吞掉展开/收起等点击
   '选中文字后仍可点展开/收起': /selectionBeforePress/.test(app) && /function isDragSelectionEnd/.test(app) &&
     /if \(isDragSelectionEnd\(target\)\) return;/.test(app) && /if \(isDragSelectionEnd\(event\.target\)\) return;/.test(app) &&
-    !/const picked = String\(window\.getSelection\(\) \|\| ''\)\.trim\(\);/.test(app)
+    !/const picked = String\(window\.getSelection\(\) \|\| ''\)\.trim\(\);/.test(app),
+  // 本轮：托盘图标改走多尺寸 ICO（Windows GetHICON 按通知区实际像素取图，不再拉伸 16px 小图）
+  'Windows 托盘走 ICO 路径图': /function trayImage\(\)[\s\S]{0,900}?createFromPath\(ico\)/.test(main) &&
+    /process\.platform === 'win32'/.test(main),
+  '托盘 ICO 含 16~256 十三档且小图为 BMP 条目': (() => {
+    try {
+      const ico = asar.extractFile(root, 'build\\tray.ico');
+      const n = ico.readUInt16LE(4);
+      const map = {};
+      for (let i = 0; i < n; i += 1) {
+        const o = 6 + i * 16;
+        const size = ico[o] === 0 ? 256 : ico[o];
+        const len = ico.readUInt32LE(o + 8);
+        const off = ico.readUInt32LE(o + 12);
+        map[size] = ico.slice(off, off + len);
+      }
+      const sizesOk = [16, 20, 24, 28, 32, 36, 40, 44, 48, 56, 64, 128, 256].every((s) => Boolean(map[s]));
+      const bmpOk = [16, 24, 28, 32, 40, 48, 64].every((s) =>
+        map[s].readUInt32LE(0) === 40 && map[s].readInt32LE(4) === s && map[s].readUInt16LE(14) === 32);
+      return sizesOk && bmpOk;
+    } catch (_) {
+      return false;
+    }
+  })()
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

@@ -175,8 +175,37 @@ function cropToContent(img) {
   return { width: w, height: h, data };
 }
 
+// 32 位 BMP 图标条目（BITMAPINFOHEADER + 自下而上的 BGRA 像素 + 1bpp AND 掩码）。
+// 小尺寸不用 PNG 压缩：Win32 LoadImage（Electron Windows 托盘 GetHICON 走的就是它）
+// 对未压缩位图条目兼容性最好，能按通知区实际像素尺寸原样取图。
+function encodeIcoDib(size, rgba) {
+  const header = Buffer.alloc(40);
+  header.writeUInt32LE(40, 0);          // biSize
+  header.writeInt32LE(size, 4);         // biWidth
+  header.writeInt32LE(size * 2, 8);     // biHeight：XOR 图 + AND 掩码
+  header.writeUInt16LE(1, 12);          // biPlanes
+  header.writeUInt16LE(32, 14);         // biBitCount
+  header.writeUInt32LE(0, 16);          // BI_RGB
+  const xorSize = size * size * 4;
+  const maskRow = Math.ceil(size / 32) * 4;
+  const xor = Buffer.alloc(xorSize);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const s = ((size - 1 - y) * size + x) * 4;
+      const d = (y * size + x) * 4;
+      xor[d] = rgba[s + 2];
+      xor[d + 1] = rgba[s + 1];
+      xor[d + 2] = rgba[s];
+      xor[d + 3] = rgba[s + 3];
+    }
+  }
+  const mask = Buffer.alloc(maskRow * size); // 全 0，可见性交给 alpha 通道
+  header.writeUInt32LE(xorSize + mask.length, 20);
+  return Buffer.concat([header, xor, mask]);
+}
+
 function makeIco(entries) {
-  // entries: [{size, png}]
+  // entries: [{size, data}]，data 可以是 PNG 或 32 位 BMP 条目
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0); header.writeUInt16LE(1, 2); header.writeUInt16LE(entries.length, 4);
   const dir = Buffer.alloc(entries.length * 16);
@@ -188,9 +217,9 @@ function makeIco(entries) {
     dir[o + 1] = e.size >= 256 ? 0 : e.size;
     dir[o + 2] = 0; dir[o + 3] = 0;
     dir.writeUInt16LE(1, o + 4); dir.writeUInt16LE(32, o + 6);
-    dir.writeUInt32LE(e.png.length, o + 8); dir.writeUInt32LE(offset, o + 12);
-    offset += e.png.length;
-    datas.push(e.png);
+    dir.writeUInt32LE(e.data.length, o + 8); dir.writeUInt32LE(offset, o + 12);
+    offset += e.data.length;
+    datas.push(e.data);
   });
   return Buffer.concat([header, dir, ...datas]);
 }
@@ -203,24 +232,27 @@ function main() {
   // 应用 / 快捷方式 / 任务栏图标：保留原来的 6px 透明边距，各尺寸都从 256 重新做面积平均
   const appEntries = sizes.map((size) => {
     const png = encodePng(size, size, downscale(src, size).data);
-    return { size, png };
+    return { size, data: png };
   });
   fs.writeFileSync(path.join(root, 'build/icon.ico'), makeIco(appEntries));
   fs.writeFileSync(path.join(root, 'build/shortcut.ico'), makeIco(appEntries));
 
-  // 托盘图标：通知区域只有 16~32 物理像素，裁掉透明边距让图形撑满，避免又小又糊
+  // 托盘图标：Windows 通知区按 DPI 缩放取 16×DPI 物理像素（125%=20、150%=24、175%=28、
+  // 200%=32、225%=36、250%=40、275%=44、300%=48…），裁掉透明边距让图形撑满，每档都从 256 重采样。
+  // ≤64px 以 32 位 BMP 条目写入 tray.ico，Windows LoadImage 可以直接按目标像素取对应条目。
   const full = cropToContent(src);
+  const traySizes = [16, 20, 24, 28, 32, 36, 40, 44, 48, 56, 64, 128, 256];
   const trayEntries = [];
   const sharpenAmount = { 16: 0.9, 20: 0.6, 24: 0.4 };
-  for (const size of sizes) {
+  for (const size of traySizes) {
     const small = downscale(full, size);
     if (sharpenAmount[size]) sharpen(small, sharpenAmount[size]);
     const png = encodePng(size, size, small.data);
-    trayEntries.push({ size, png });
     if (size <= 64) fs.writeFileSync(path.join(root, `build/tray-${size}.png`), png);
+    trayEntries.push({ size, data: size <= 64 ? encodeIcoDib(size, small.data) : png });
   }
   fs.writeFileSync(path.join(root, 'build/tray.ico'), makeIco(trayEntries));
   console.log('wrote build/icon.ico, build/shortcut.ico, build/tray.ico, build/tray-*.png');
 }
 if (require.main === module) main();
-module.exports = { decodePng, encodePng };
+module.exports = { decodePng, encodePng, encodeIcoDib, makeIco };
