@@ -153,8 +153,20 @@ const overlayOf = () => overlayCalls[overlayCalls.length - 1] || null;
   await sleep(300);
 
   // 进入论坛：分段控件式标签
+  // 真实网络下板块数据返回有快有慢：先等当前板块高亮出来（最多 8 秒）再量样式，
+  // 否则偶尔会在标签刚建好、active 还没落上的瞬间读到透明底。
   await run(win, `document.querySelector('.forum-card[data-forum-id="v2ex"]').click()`);
-  await sleep(1400);
+  for (let i = 0; i < 54; i += 1) {
+    const ready = await run(
+      win,
+      `(() => {
+        const a = document.querySelector('.tab.active');
+        return Boolean(a) && getComputedStyle(a).backgroundColor === 'rgb(255, 255, 255)';
+      })()`
+    );
+    if (ready) break;
+    await sleep(150);
+  }
   const tabs = await run(
     win,
     `(() => {
@@ -191,7 +203,7 @@ const overlayOf = () => overlayCalls[overlayCalls.length - 1] || null;
     '设置分组为圆角卡片且标题加粗': settings.groupCount >= 5 && settings.groupRadius === '14px' && Number(settings.nameWeight) >= 600,
     'iOS 风格开关：系统绿药丸 + 圆形滑块': settings.switchOn === true && settings.switchBg === 'rgb(52, 199, 89)' && settings.switchRadius === '999px' && settings.knobRadius === '50%',
     '滑块按比例用强调色填充': settings.rangeBefore === '50%' && settings.rangeAfter === '75%' && settings.ratio === '1.2',
-    '板块导航为分段控件（白底药丸激活）': Boolean(tabs) && /118, 118, 128/.test(tabs.bg) && tabs.radius === '10px' && tabs.activeBg === 'rgb(255, 255, 255)' && tabs.activeRadius === '7px' && tabs.beforeDisplay === 'none' && tabs.count >= 10
+    '板块导航为分段控件（白底药丸激活）': Boolean(tabs) && /118, 118, 128/.test(tabs.bg) && tabs.radius === '11px' && tabs.activeBg === 'rgb(255, 255, 255)' && tabs.activeRadius === '9px' && tabs.beforeDisplay === 'none' && tabs.count >= 10
   };
   let failed = 0;
   for (const [name, pass] of Object.entries(checks)) {

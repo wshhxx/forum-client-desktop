@@ -437,20 +437,20 @@ const mock = `
     setTheme: () => {},
     onAuthChanged: () => {},
     // 自动更新：带 ?updater=1 才模拟「有新版本」，免得每张预览图都挂着胶囊
-    version: async () => '1.1.38',
+    version: async () => '1.1.39',
     checkUpdate: async () =>
       new URLSearchParams(location.search).get('updater') === '1'
         ? {
-            current: '1.1.38',
-            latest: '1.1.39',
+            current: '1.1.39',
+            latest: '1.1.40',
             hasUpdate: true,
             size: 104993623,
             source: 'github',
-            notes: '只允许运行一个客户端：再次打开会把已有窗口叫到前台；重新绘制托盘图标，通知区更清晰。',
+            notes: '放大板块导航点击热区：标签高 34px、字号 13.5px，管理与未读筛选同步对齐。',
             dir: 'C:/Users/demo/AppData/Roaming/forum-client/updates'
           }
-        : { current: '1.1.38', latest: '1.1.38', hasUpdate: false },
-    installUpdate: async () => ({ ok: true, version: '1.1.39' }),
+        : { current: '1.1.39', latest: '1.1.39', hasUpdate: false },
+    installUpdate: async () => ({ ok: true, version: '1.1.40' }),
     onUpdateFound: () => {},
     onUpdateProgress: () => {}
   };

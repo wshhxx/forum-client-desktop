@@ -1,6 +1,6 @@
 {
   "name": "forum-client",
-  "version": "1.1.38",
+  "version": "1.1.39",
   "private": true,
   "description": "Local forum client with V2EX built in",
   "author": "Forum Client",

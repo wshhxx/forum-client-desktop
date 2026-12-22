@@ -372,6 +372,15 @@ const checks = {
     } catch (_) {
       return false;
     }
-  })()
+  })(),
+  // 本轮：放大板块导航点击热区（27px → 34px）
+  '板块导航热区放大到 34px': /\.tab \{[\s\S]{0,240}?height: 34px;[\s\S]{0,120}?padding: 0 14px;[\s\S]{0,160}?font-size: 13\.5px;/.test(css) &&
+    /\.tab-manage \{[\s\S]{0,80}?width: 34px;[\s\S]{0,40}?height: 34px;/.test(css) &&
+    /\.unread-chip \{[\s\S]{0,80}?height: 34px;/.test(css) &&
+    /@media \(max-width: 920px\)[\s\S]*?\.tab \{[\s\S]{0,40}?padding: 0 11px;/.test(css),
+  // 本轮：选中文字后不再吞掉展开/收起等点击
+  '选中文字后仍可点展开/收起': /selectionBeforePress/.test(app) && /function isDragSelectionEnd/.test(app) &&
+    /if \(isDragSelectionEnd\(target\)\) return;/.test(app) && /if \(isDragSelectionEnd\(event\.target\)\) return;/.test(app) &&
+    !/const picked = String\(window\.getSelection\(\) \|\| ''\)\.trim\(\);/.test(app)
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? 'OK  ' : 'FAIL', name);

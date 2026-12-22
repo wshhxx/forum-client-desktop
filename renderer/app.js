@@ -3509,6 +3509,30 @@ function bindEvents() {
     ui.toTop.classList.toggle('hidden', ui.view.scrollTop < 320);
   });
 
+  // 拖选文字松手后浏览器还会在落点补发一次 click；按下前的选区快照用来区分
+  // 「这次按下是在拖选」和「选区早就留着，点别处（按钮/链接/另一条帖子）照常生效」。
+  let selectionBeforePress = '';
+  document.addEventListener(
+    'mousedown',
+    () => {
+      const sel = window.getSelection();
+      selectionBeforePress = sel ? String(sel).trim() : '';
+    },
+    true
+  );
+  // 只有本次按下新选出来的文字、且端点正落在要点的元素内，才算“在选字”而不是在点它。
+  function isDragSelectionEnd(el) {
+    if (!el) return false;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    const picked = String(sel).trim();
+    if (!picked || picked === selectionBeforePress) return false;
+    const endEl = (node) => (!node ? null : node.nodeType === 1 ? node : node.parentElement);
+    const anchorEl = endEl(sel.anchorNode);
+    const focusEl = endEl(sel.focusNode);
+    return Boolean((anchorEl && el.contains(anchorEl)) || (focusEl && el.contains(focusEl)));
+  }
+
   document.addEventListener('click', (event) => {
     if (
       !ui.themePanel.classList.contains('hidden') &&
@@ -3552,15 +3576,14 @@ function bindEvents() {
     }
     const fold = event.target.closest('.pin-fold');
     if (fold) {
-      const picked = String(window.getSelection() || '').trim();
-      if (!picked) togglePins(fold);
+      if (!isDragSelectionEnd(fold)) togglePins(fold);
       return;
     }
     const target = event.target.closest('.more, .row');
     if (!target) return;
-    // 刚在标题上拖选过一段（想复制标题）：这不是“点进帖子”，别跳走
-    const picked = String(window.getSelection() || '').trim();
-    if (picked) return;
+    // 刚在标题上拖选过一段（想复制标题）：这不是“点进帖子”，别跳走；
+    // 之前留下的旧选区不算——选完再点别的帖子/置顶按钮都应正常响应
+    if (isDragSelectionEnd(target)) return;
     // Ctrl/⌘ + 点击：交给系统浏览器，便于对照原文或留档
     if ((event.ctrlKey || event.metaKey) && target.classList.contains('row')) {
       window.forumApi.openExternal(target.dataset.url);
@@ -3677,9 +3700,9 @@ function bindEvents() {
     // 链接一律先掐掉默认跳转：真让 <a> 自己跳，整个应用窗口会变成那个网页，
     // preload 跟着没了，界面直接废掉。哪怕下面要提前 return，这一步也必须先做。
     if (anchor && anchor.href) event.preventDefault();
-    // 刚在正文里拖选过一段：这是在选字（可能正好压在链接上），不是在点它
-    const picked = String(window.getSelection() || '').trim();
-    if (picked) return;
+    // 刚在正文里拖选过一段：这是在选字（可能正好压在按钮、链接或图片上），不是在点它。
+    // 选区是之前留下的旧选区时不挡——选完字照样能点展开/收起、引用展开、收藏、加载更多。
+    if (isDragSelectionEnd(event.target)) return;
     if (event.target.closest('.detail-star')) {
       toggleCurrentBookmark();
       return;

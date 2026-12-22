@@ -3857,25 +3857,31 @@ body {
   padding: 6px 0 10px;
   border-top: 1px solid var(--line-soft);
 }
+/* 1.1.39 放大板块导航的点击热区：34px 高、13.5px 字、左右 14px 内边距，
+   与顶栏 32px 控件齐平且适应 125%/150% 缩放下的精确点选 */
 .tabs {
   gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
+  padding: 4px;
+  border-radius: 11px;
   background: var(--fill);
 }
 .tab {
   display: inline-flex;
   align-items: center;
-  height: 27px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   letter-spacing: 0;
   transition: background var(--t), color var(--t), box-shadow var(--t);
+}
+.tab-manage {
+  width: 34px;
+  height: 34px;
 }
 .tab:hover {
   background: color-mix(in srgb, var(--surface) 45%, transparent);
@@ -3911,13 +3917,13 @@ html[data-theme='night'] .tab.active {
 }
 
 .unread-chip {
-  height: 27px;
-  padding: 0 11px;
+  height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   gap: 5px;
 }
@@ -5883,10 +5889,10 @@ html[data-theme='night'] .forum-card > .card-logo:has(> img[src*='linuxdo']) img
     gap: 8px;
   }
   .tab {
-    padding: 0 10px;
+    padding: 0 11px;
   }
   .unread-chip {
-    padding: 0 9px;
+    padding: 0 10px;
   }
 }
 

@@ -54,6 +54,20 @@ const run = (win, script) => win.webContents.executeJavaScript(script, true);
   });
   await sleep(700);
 
+  // 鼠标可能恰好停在某张卡上，hover 会把图标放大 1.035 倍（过渡 240ms）；
+  // 这里按静止态测版式，注入覆盖样式并等过渡结束后再量，同时记录 hover 归属便于核对。
+  await run(
+    win,
+    `(() => {
+      const st = document.createElement('style');
+      st.id = 'probe-136-rest';
+      st.textContent = '.forum-card:hover > .card-logo, .forum-card:hover > .card-mark { transform: none !important; }';
+      document.head.appendChild(st);
+      return true;
+    })()`
+  );
+  await sleep(350);
+
   // 默认内置论坛：大厅里应当有 v2ex / 4d4y / nga / hupu / linuxdo / zhihu
   const data = await run(
     win,
@@ -75,6 +89,7 @@ const run = (win, script) => win.webContents.executeJavaScript(script, true);
         const imgCs = img ? getComputedStyle(img) : null;
         out[id] = {
           card: { w: cr.width, h: cr.height },
+          hovered: card.matches(':hover'),
           img: ir ? { left: ir.left - cr.left, top: ir.top - cr.top, w: ir.width, h: ir.height, rightGap: cr.right - ir.right } : null,
           descRight: dr ? dr.right - cr.left : null,
           foot: fr ? { w: fr.width, rightGap: cr.right - fr.right, leftGap: fr.left - cr.left } : null,

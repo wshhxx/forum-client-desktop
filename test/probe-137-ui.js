@@ -114,6 +114,24 @@ const metricsJs = `(() => {
     lastCardBottom: cards.length ? Math.max(...cards.map((c) => c.getBoundingClientRect().bottom)) : null,
     head: head ? { rect: rect(head), titleFs: getComputedStyle(q('.hall-title')).fontSize, actionsTop: q('.hall-actions') ? q('.hall-actions').getBoundingClientRect().top - head.getBoundingClientRect().top : null } : null,
     tabs: tabs ? { cw: tabs.clientWidth, sw: tabs.scrollWidth, rect: rect(tabs), display: getComputedStyle(tabs).display } : null,
+    tabInfo: (() => {
+      const list = [...document.querySelectorAll('#tabs .tab')];
+      if (!list.length) return null;
+      const first = list[0];
+      const active = q('#tabs .tab.active') || first;
+      const cs = getComputedStyle(first);
+      const hOf = (el) => (el && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect().height : null);
+      return {
+        h: first.getBoundingClientRect().height,
+        w: first.getBoundingClientRect().width,
+        fs: cs.fontSize,
+        pl: cs.paddingLeft,
+        pr: cs.paddingRight,
+        activeH: active.getBoundingClientRect().height,
+        chipH: hOf(q('#unreadChip')),
+        manageH: hOf(q('#tabManageBtn'))
+      };
+    })(),
     tabbar: tabbar ? { rect: rect(tabbar), display: getComputedStyle(tabbar).display } : null,
     list: list ? { rect: rect(list) } : null,
     row: firstRow ? { rect: rect(firstRow), titleFs: getComputedStyle(firstRow.querySelector('.row-title')).fontSize, overflow: firstRow.scrollWidth > firstRow.clientWidth + 1 } : null,
@@ -224,6 +242,22 @@ function checkToolbar(tag, m) {
   check('760×520 列表页边距 16px、行宽 716px（扣滚动条）', l760.page.pad.includes('16px') && near(l760.row.rect.w, 716, 2), `${l760.page.pad} / ${l760.row.rect.w}`);
   const l1024 = listData['1024x640'];
   check('1024×640 标签栏不溢出可视区', l1024.tabs.rect.r <= l1024.vw, l1024.tabs.rect.r);
+  const l1280 = listData['1280x720'];
+  check(
+    '1280×720 板块导航热区放大：标签高 34px、字号 13.5px、左右内边距 14px',
+    near(l1280.tabInfo.h, 34) && near(l1280.tabInfo.activeH, 34) && l1280.tabInfo.fs === '13.5px' && l1280.tabInfo.pl === '14px' && l1280.tabInfo.pr === '14px',
+    `${l1280.tabInfo.h} / ${l1280.tabInfo.fs} / ${l1280.tabInfo.pl}`
+  );
+  check(
+    '板块管理按钮与未读筛选同高 34px，与导航行对齐',
+    near(l1280.tabInfo.manageH, 34) && near(l1280.tabInfo.chipH, 34),
+    `${l1280.tabInfo.manageH} / ${l1280.tabInfo.chipH}`
+  );
+  check(
+    '760×520 窄屏标签保持 34px 高、内边距收至 11px',
+    near(l760.tabInfo.h, 34) && near(l760.tabInfo.activeH, 34) && l760.tabInfo.pl === '11px' && l760.tabInfo.pr === '11px',
+    `${l760.tabInfo.h} / ${l760.tabInfo.pl}`
+  );
   const l1440 = listData['1440x900'];
   check('1440×900 列表区沿用 1280px 上限（行宽 1232）', near(l1440.row.rect.w, 1232, 2), l1440.row.rect.w);
   const l1920 = listData['1920x1080'];
